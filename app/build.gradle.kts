@@ -7,12 +7,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val keystorePropertiesFile = rootProject.file("signing/keystore.properties")
+val hasPrivateSigning = keystorePropertiesFile.exists()
 val keystoreProperties = Properties().apply {
-    val propertiesFile = rootProject.file("signing/keystore.properties")
-    require(propertiesFile.exists()) {
-        "Missing signing/keystore.properties. Restore the signing folder from the project backup."
+    if (hasPrivateSigning) {
+        FileInputStream(keystorePropertiesFile).use { load(it) }
     }
-    FileInputStream(propertiesFile).use { load(it) }
 }
 
 android {
@@ -28,24 +28,26 @@ android {
     }
 
     signingConfigs {
-        create("clarity") {
-            storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
-            storePassword = keystoreProperties.getProperty("storePassword")
-            keyAlias = keystoreProperties.getProperty("keyAlias")
-            keyPassword = keystoreProperties.getProperty("keyPassword")
-            // v1 for older/OEM installers, v2/v3 for modern Android.
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = true
+        if (hasPrivateSigning) {
+            create("clarity") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                // v1 for older/OEM installers, v2/v3 for modern Android.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("clarity")
+            if (hasPrivateSigning) signingConfig = signingConfigs.getByName("clarity")
         }
         release {
-            signingConfig = signingConfigs.getByName("clarity")
+            if (hasPrivateSigning) signingConfig = signingConfigs.getByName("clarity")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
