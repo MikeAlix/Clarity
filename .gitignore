@@ -18,6 +18,9 @@ captures/
 # Private signing material (key + passwords) — never commit or publish
 signing/
 
+# Temporary migration builds — not part of the normal release
+migration/
+
 # OS
 .DS_Store
 Thumbs.db
