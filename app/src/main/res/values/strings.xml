@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clarity</string>
+
+    <string name="channel_name">Напоминания</string>
+    <string name="channel_description">Вопросы «Ты трезв сейчас?» по расписанию</string>
+
+    <string name="notification_title">Ты трезв сейчас?</string>
+    <string name="notification_text">Отметься — это займёт пару секунд</string>
+    <string name="notification_big_text">Ты трезв сейчас? Ответь «Да» или «Нет» прямо здесь или открой Clarity.</string>
+    <string name="action_yes">Да, трезв</string>
+    <string name="action_no">Нет, выпил</string>
+
+    <string name="status_channel_name">Активность приложения</string>
+    <string name="status_channel_description">Тихое уведомление: следующий вопрос, ответы за сегодня и последний ответ</string>
+    <string name="status_title">Clarity активен</string>
+    <string name="status_next">Следующий вопрос — %1$s</string>
+    <string name="status_today">Сегодня: трезв — %1$d, выпил — %2$d</string>
+    <string name="status_no_answers_today">Сегодня ответов пока нет</string>
+    <string name="status_last">Последний ответ: %1$s — %2$s</string>
+    <string name="answer_sober">трезв</string>
+    <string name="answer_drank">выпил</string>
+</resources>

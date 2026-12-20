@@ -1,0 +1,23 @@
+# Toolchain / local build environment
+.tooling/
+.gradle/
+.kotlin/
+local.properties
+
+# Build output
+build/
+app/build/
+captures/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Private signing material (key + passwords) — never commit or publish
+signing/
+
+# OS
+.DS_Store
+Thumbs.db
