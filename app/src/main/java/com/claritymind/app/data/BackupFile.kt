@@ -9,7 +9,7 @@ import java.io.InputStream
 
 /** Reads and writes backups through Android's Storage Access Framework. */
 object BackupFile {
-    const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
+    const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
     const val MIME_TYPE = "application/json"
 
     @Throws(IOException::class, BackupFormatException::class, SecurityException::class)
@@ -22,9 +22,11 @@ object BackupFile {
         return BackupCodec.decode(String(bytes, Charsets.UTF_8))
     }
 
-    @Throws(IOException::class, SecurityException::class)
+    @Throws(IOException::class, BackupFormatException::class, SecurityException::class)
     fun write(context: Context, uri: Uri, backup: BackupData) {
         val resolver = context.applicationContext.contentResolver
+        val bytes = BackupCodec.encode(backup).toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_BACKUP_BYTES) throw BackupFormatException(BackupError.TOO_LARGE)
         val stream = try {
             resolver.openOutputStream(uri, "wt")
         } catch (_: FileNotFoundException) {
@@ -34,7 +36,7 @@ object BackupFile {
             resolver.openOutputStream(uri, "w")
         } ?: throw IOException("Unable to open the file for writing.")
         stream.use { output ->
-            output.write(BackupCodec.encode(backup).toByteArray(Charsets.UTF_8))
+            output.write(bytes)
             output.flush()
         }
     }

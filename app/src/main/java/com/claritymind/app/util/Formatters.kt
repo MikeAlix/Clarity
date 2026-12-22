@@ -46,9 +46,9 @@ fun dayHeaderText(context: Context, date: LocalDate, today: LocalDate): String =
     today.minusDays(1) -> context.getString(R.string.day_yesterday)
     else -> {
         val pattern = if (date.year == today.year) {
-            datePattern(context, "d MMMM, EEEE", "MMM d, EEEE")
+            datePattern(context, "d MMMM, EEEE", "EEEE, MMM d")
         } else {
-            datePattern(context, "d MMMM yyyy, EEEE", "MMM d, yyyy, EEEE")
+            datePattern(context, "d MMMM yyyy, EEEE", "EEEE, MMM d, yyyy")
         }
         capitalizeFirst(date.format(pattern), localeOf(context))
     }

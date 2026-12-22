@@ -97,7 +97,15 @@ class TrackerStore private constructor(context: Context) {
         ) {
             return@synchronized false
         }
-        if (checkIns.any { it.habitId !in habitIds || it.timestamp <= 0L }) return@synchronized false
+        if (checkIns.any {
+                it.id.isBlank() || it.id.length > HabitLimits.MAX_ID_LENGTH ||
+                    it.habitId.length > HabitLimits.MAX_ID_LENGTH ||
+                    it.habitId !in habitIds || it.timestamp <= 0L
+            }
+        ) {
+            return@synchronized false
+        }
+        if (habits.any { it.createdAt <= 0L }) return@synchronized false
         val next = TrackerData(
             habits = habits,
             checkIns = checkIns.sortedByDescending { it.timestamp },

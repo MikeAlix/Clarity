@@ -69,6 +69,7 @@
     <string name="habit_answer_note">You will answer this question with Yes or No.</string>
     <string name="habit_name_required">Enter a name</string>
     <string name="habit_question_required">Enter a question</string>
+    <string name="habit_save_failed">Could not save the habit. Limit: 100 habits.</string>
     <string name="delete_habit_title">Delete “%1$s”?</string>
     <string name="delete_habit_text">The habit and all of its check-ins will be deleted permanently.</string>
     <string name="answer_recorded_yes">Recorded: Yes</string>
@@ -183,7 +184,7 @@
     <string name="backup_error_legacy_version">This backup was created by Clarity 1.x and is not supported in 2.0.</string>
     <string name="backup_error_version">Backup version is not supported.</string>
     <string name="backup_error_invalid_data">The backup contains invalid data.</string>
-    <string name="backup_error_too_large">The file is too large. The backup must not exceed 2 MB.</string>
+    <string name="backup_error_too_large">The file is too large. The backup must not exceed 16 MB.</string>
 
     <!-- Dates, time and interval formatting -->
     <string name="date_today_at">today at %1$s</string>

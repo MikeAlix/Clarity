@@ -69,6 +69,7 @@
     <string name="habit_answer_note">Отвечать на вопрос можно будет «Да» или «Нет».</string>
     <string name="habit_name_required">Введите название</string>
     <string name="habit_question_required">Введите вопрос</string>
+    <string name="habit_save_failed">Не удалось сохранить привычку. Максимум — 100 привычек.</string>
     <string name="delete_habit_title">Удалить «%1$s»?</string>
     <string name="delete_habit_text">Привычка и все её отметки будут удалены без возможности отмены.</string>
     <string name="answer_recorded_yes">Записано: Да</string>
@@ -183,7 +184,7 @@
     <string name="backup_error_legacy_version">Копия создана в Clarity 1.x и не поддерживается в 2.0.</string>
     <string name="backup_error_version">Версия резервной копии не поддерживается.</string>
     <string name="backup_error_invalid_data">Резервная копия содержит некорректные данные.</string>
-    <string name="backup_error_too_large">Файл слишком большой: резервная копия не может превышать 2 МБ.</string>
+    <string name="backup_error_too_large">Файл слишком большой: резервная копия не может превышать 16 МБ.</string>
 
     <!-- Даты, время и интервалы -->
     <string name="date_today_at">сегодня в %1$s</string>

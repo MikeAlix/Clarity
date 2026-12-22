@@ -65,8 +65,8 @@ fun TodayScreen(
     state: MainViewModel.UiState,
     modifier: Modifier = Modifier,
     onAnswer: (String, Boolean) -> Unit,
-    onAddHabit: (String, String) -> Unit,
-    onUpdateHabit: (String, String, String) -> Unit,
+    onAddHabit: (String, String) -> Boolean,
+    onUpdateHabit: (String, String, String) -> Boolean,
     onDeleteHabit: (String) -> Unit,
     onRequestPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -229,12 +229,13 @@ fun TodayScreen(
             habit = editingHabit,
             onDismiss = { showEditor = false },
             onSave = { name, question ->
-                if (editingHabit == null) {
+                val saved = if (editingHabit == null) {
                     onAddHabit(name, question)
                 } else {
                     onUpdateHabit(editingHabit.id, name, question)
                 }
-                showEditor = false
+                if (saved) showEditor = false
+                saved
             },
         )
     }
@@ -409,11 +410,12 @@ private fun RemindersOffCard(onOpenSettings: () -> Unit) {
 private fun HabitEditorDialog(
     habit: Habit?,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String) -> Boolean,
 ) {
     var name by rememberSaveable(habit?.id) { mutableStateOf(habit?.name.orEmpty()) }
     var question by rememberSaveable(habit?.id) { mutableStateOf(habit?.question.orEmpty()) }
     var submitted by rememberSaveable(habit?.id) { mutableStateOf(false) }
+    var saveFailed by rememberSaveable(habit?.id) { mutableStateOf(false) }
     val nameError = submitted && name.isBlank()
     val questionError = submitted && question.isBlank()
 
@@ -464,6 +466,14 @@ private fun HabitEditorDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (saveFailed) {
+                    Text(
+                        text = stringResource(R.string.habit_save_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
         },
         confirmButton = {
@@ -471,7 +481,7 @@ private fun HabitEditorDialog(
                 onClick = {
                     submitted = true
                     if (name.isNotBlank() && question.isNotBlank()) {
-                        onSave(name.trim(), question.trim())
+                        saveFailed = !onSave(name.trim(), question.trim())
                     }
                 },
             ) {

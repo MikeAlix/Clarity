@@ -35,7 +35,7 @@ object BackupCodec {
     const val FORMAT = "clarity-backup"
     const val VERSION = 2
 
-    private const val MAX_CHECK_IN_COUNT = 100_000
+    private const val MAX_CHECK_IN_COUNT = 25_000
     private const val MAX_TIMESTAMP = 4_102_444_800_000L // 2100-01-01T00:00:00Z
 
     fun encode(data: BackupData): String {

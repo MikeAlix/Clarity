@@ -104,6 +104,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteHabit(id: String): Boolean {
+        val before = store.habits()
+        val lastPrompted = prefs.getString(SettingsStore.KEY_LAST_PROMPTED_HABIT, null)
+        if (lastPrompted == id) {
+            val index = before.indexOfFirst { it.id == id }
+            if (before.size > 1 && index >= 0) {
+                val previous = before[(index - 1 + before.size) % before.size]
+                prefs.edit().putString(SettingsStore.KEY_LAST_PROMPTED_HABIT, previous.id).apply()
+            } else {
+                prefs.edit().remove(SettingsStore.KEY_LAST_PROMPTED_HABIT).apply()
+            }
+        }
         if (!store.deleteHabit(id)) return false
         lastDeleted = null
         NotificationHelper.cancel(app)
