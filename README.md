@@ -24,9 +24,9 @@
 
 Готовый APK: [Clarity-2.0.apk](https://github.com/MikeAlix/Clarity/releases/download/v2.0/Clarity-2.0.apk) — подписанная release-сборка для Android 8.0 (API 26) и новее.
 
-- Размер: `6 722 906` байт
+- Размер: `6 723 471` байт
 - versionCode: `5`
-- SHA-256 APK: `524e48f839d11e9f900acdb48cc80f690378eeb9935cf9cce9b34f81c0387573`
+- SHA-256 APK: `70dfea291e02e807804208732c5a7831be0a82b79712c5690b59f332bda78d04`
 - SHA-256 сертификата подписи: `1D:58:39:94:90:5D:A2:3F:93:C1:DB:6D:68:27:47:55:F5:E3:83:30:EE:8D:D1:D2:02:3C:95:83:4D:A3:D9:B4`
 
 Контрольная сумма также лежит в [SHA256SUMS.txt](dist/SHA256SUMS.txt).
@@ -183,7 +183,7 @@ app/src/test/.../
 
 - `testDebugUnitTest` — **40 из 40** тестов проходят: резервная копия, порядок привычек, расписание, статистика.
 - `lintRelease` — **0 ошибок**, 9 предупреждений (в основном доступны более новые версии зависимостей).
-- `assembleRelease` — успешно; подписанный APK: versionCode 5, versionName 2.0, `minSdk 26`, `targetSdk 35`, размер 6 722 906 байт.
+- `assembleRelease` — успешно; подписанный APK: versionCode 5, versionName 2.0, `minSdk 26`, `targetSdk 35`, размер 6 723 471 байт.
 - `apksigner verify` — подпись действительна (v1 + v2 + v3), SHA-256 сертификата совпадает с указанным выше.
 - В manifest по-прежнему нет разрешения на интернет и доступ к памяти.
 
