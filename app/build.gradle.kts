@@ -23,8 +23,8 @@ android {
         applicationId = "com.claritymind.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "2.0"
     }
 
     signingConfigs {
@@ -73,6 +73,13 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    bundle {
+        language {
+            // Both languages must be present in every build so the in-app language switch works offline.
+            enableSplit = false
         }
     }
 }

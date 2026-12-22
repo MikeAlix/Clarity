@@ -10,8 +10,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.claritymind.app.MainActivity
 import com.claritymind.app.R
+import com.claritymind.app.data.Habit
 import com.claritymind.app.data.SettingsStore
 import com.claritymind.app.domain.ReminderMode
+import com.claritymind.app.util.localizedContext
 
 object NotificationHelper {
     const val CHANNEL_ID = "checkins"
@@ -22,54 +24,50 @@ object NotificationHelper {
     const val ACTION_ANSWER_YES = "com.claritymind.app.action.ANSWER_YES"
     const val ACTION_ANSWER_NO = "com.claritymind.app.action.ANSWER_NO"
     const val ACTION_DATA_CHANGED = "com.claritymind.app.action.DATA_CHANGED"
+    const val EXTRA_HABIT_ID = "habit_id"
 
     fun createChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                context.getString(R.string.channel_name),
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = context.getString(R.string.channel_description)
-                enableVibration(true)
-                enableLights(true)
-                lightColor = 0xFF0F766E.toInt()
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                setShowBadge(true)
-            }
-            manager.createNotificationChannel(channel)
+        val reminderChannel = NotificationChannel(
+            CHANNEL_ID,
+            context.getString(R.string.channel_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = context.getString(R.string.channel_description)
+            enableVibration(true)
+            enableLights(true)
+            lightColor = 0xFF0F766E.toInt()
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
         }
+        manager.createNotificationChannel(reminderChannel)
 
-        if (manager.getNotificationChannel(STATUS_CHANNEL_ID) == null) {
-            val statusChannel = NotificationChannel(
-                STATUS_CHANNEL_ID,
-                context.getString(R.string.status_channel_name),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = context.getString(R.string.status_channel_description)
-                setSound(null, null)
-                enableVibration(false)
-                enableLights(false)
-                setShowBadge(false)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-            manager.createNotificationChannel(statusChannel)
+        val statusChannel = NotificationChannel(
+            STATUS_CHANNEL_ID,
+            context.getString(R.string.status_channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.status_channel_description)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
+        manager.createNotificationChannel(statusChannel)
     }
 
     fun canPostNotifications(context: Context): Boolean =
         NotificationManagerCompat.from(context.applicationContext).areNotificationsEnabled()
 
-    /** Posts the question "Ты трезв сейчас?" with two answer actions. Returns false if it could not. */
-    fun showCheckIn(context: Context): Boolean {
+    /** Posts one habit question with Yes / No actions. Returns false if it could not be posted. */
+    fun showCheckIn(context: Context, habit: Habit): Boolean {
         val app = context.applicationContext
+        val ui = app.localizedContext()
         if (!canPostNotifications(app)) return false
-        createChannel(app)
+        createChannel(ui)
 
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-
         val contentIntent = PendingIntent.getActivity(
             app,
             1,
@@ -80,8 +78,8 @@ object NotificationHelper {
             },
             flags,
         )
-        val yesIntent = answerIntent(app, ACTION_ANSWER_YES, requestCode = 2)
-        val noIntent = answerIntent(app, ACTION_ANSWER_NO, requestCode = 3)
+        val yesIntent = answerIntent(app, ACTION_ANSWER_YES, requestCode = 2, habitId = habit.id)
+        val noIntent = answerIntent(app, ACTION_ANSWER_NO, requestCode = 3, habitId = habit.id)
 
         val config = SettingsStore(app).read().reminders
         // An unanswered question should not hang in the tray longer than one full cycle.
@@ -93,12 +91,9 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_clarity)
             .setColor(0xFF0F766E.toInt())
-            .setContentTitle(app.getString(R.string.notification_title))
-            .setContentText(app.getString(R.string.notification_text))
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText(app.getString(R.string.notification_big_text)),
-            )
+            .setContentTitle(habit.name)
+            .setContentText(habit.question)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(habit.question))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -106,8 +101,8 @@ object NotificationHelper {
             .setOnlyAlertOnce(false)
             .setTimeoutAfter(timeoutMinutes * 60_000L)
             .setContentIntent(contentIntent)
-            .addAction(0, app.getString(R.string.action_yes), yesIntent)
-            .addAction(0, app.getString(R.string.action_no), noIntent)
+            .addAction(0, ui.getString(R.string.state_yes), yesIntent)
+            .addAction(0, ui.getString(R.string.state_no), noIntent)
             .build()
 
         return try {
@@ -122,17 +117,24 @@ object NotificationHelper {
         NotificationManagerCompat.from(context.applicationContext).cancel(NOTIFICATION_ID)
     }
 
-    /** Tells a visible UI that answers or the schedule have changed. */
+    /** Tells a visible UI that habits, check-ins or the schedule have changed. */
     fun notifyDataChanged(context: Context) {
         val app = context.applicationContext
         app.sendBroadcast(Intent(ACTION_DATA_CHANGED).setPackage(app.packageName))
     }
 
-    private fun answerIntent(context: Context, action: String, requestCode: Int): PendingIntent =
+    private fun answerIntent(
+        context: Context,
+        action: String,
+        requestCode: Int,
+        habitId: String,
+    ): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             requestCode,
-            Intent(context, AnswerReceiver::class.java).setAction(action),
+            Intent(context, AnswerReceiver::class.java)
+                .setAction(action)
+                .putExtra(EXTRA_HABIT_ID, habitId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 }

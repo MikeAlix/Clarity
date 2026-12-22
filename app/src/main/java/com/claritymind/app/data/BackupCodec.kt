@@ -10,11 +10,22 @@ import org.json.JSONObject
 /** A complete, user-owned backup. The file is plain JSON and is not encrypted. */
 data class BackupData(
     val exportedAt: Long,
-    val answers: List<Answer>,
+    val habits: List<Habit>,
+    val checkIns: List<CheckIn>,
     val settings: AppSettings,
 )
 
-class BackupFormatException(message: String) : Exception(message)
+enum class BackupError {
+    EMPTY,
+    INVALID_JSON,
+    NOT_BACKUP,
+    LEGACY_VERSION,
+    UNSUPPORTED_VERSION,
+    INVALID_DATA,
+    TOO_LARGE,
+}
+
+class BackupFormatException(val error: BackupError) : Exception(error.name)
 
 /**
  * Reads and writes Clarity's portable backup format. Kept independent from Android's
@@ -22,20 +33,31 @@ class BackupFormatException(message: String) : Exception(message)
  */
 object BackupCodec {
     const val FORMAT = "clarity-backup"
-    const val VERSION = 1
+    const val VERSION = 2
 
-    private const val MAX_ANSWER_COUNT = 100_000
-    private const val MAX_ID_LENGTH = 128
+    private const val MAX_CHECK_IN_COUNT = 100_000
     private const val MAX_TIMESTAMP = 4_102_444_800_000L // 2100-01-01T00:00:00Z
 
     fun encode(data: BackupData): String {
-        val answers = JSONArray()
-        data.answers.forEach { answer ->
-            answers.put(
+        val habits = JSONArray()
+        data.habits.forEach { habit ->
+            habits.put(
                 JSONObject()
-                    .put("id", answer.id)
-                    .put("timestamp", answer.timestamp)
-                    .put("sober", answer.sober),
+                    .put("id", habit.id)
+                    .put("name", habit.name)
+                    .put("question", habit.question)
+                    .put("createdAt", habit.createdAt),
+            )
+        }
+
+        val checkIns = JSONArray()
+        data.checkIns.forEach { entry ->
+            checkIns.put(
+                JSONObject()
+                    .put("id", entry.id)
+                    .put("habitId", entry.habitId)
+                    .put("timestamp", entry.timestamp)
+                    .put("yes", entry.yes),
             )
         }
 
@@ -49,105 +71,108 @@ object BackupCodec {
             .put("windowStartMinute", config.windowStartMinute)
             .put("windowEndMinute", config.windowEndMinute)
             .put("themeMode", data.settings.themeMode.key)
+            .put("language", data.settings.language.tag)
             .put("showStatusNotification", data.settings.showStatusNotification)
 
         val root = JSONObject()
             .put("format", FORMAT)
             .put("version", VERSION)
             .put("exportedAt", data.exportedAt)
-            .put("answers", answers)
+            .put("habits", habits)
+            .put("checkIns", checkIns)
             .put("settings", settings)
         return root.toString(2) + "\n"
     }
 
     fun decode(raw: String): BackupData {
         val text = raw.removePrefix("\uFEFF").trim()
-        if (text.isEmpty()) fail("Файл пустой.")
+        if (text.isEmpty()) fail(BackupError.EMPTY)
 
         val root = try {
             JSONObject(text)
         } catch (_: JSONException) {
-            fail("Файл повреждён: не удалось прочитать JSON.")
+            fail(BackupError.INVALID_JSON)
         }
 
-        if (root.opt("format") != FORMAT) fail("Это не резервная копия Clarity.")
-        val version = numberField(root, "version", "version")
-        if (version != VERSION.toLong()) {
-            fail("Версия резервной копии не поддерживается. Эта версия приложения читает копии версии $VERSION.")
+        if (root.opt("format") != FORMAT) fail(BackupError.NOT_BACKUP)
+        when (numberField(root, "version")) {
+            1L -> fail(BackupError.LEGACY_VERSION)
+            VERSION.toLong() -> Unit
+            else -> fail(BackupError.UNSUPPORTED_VERSION)
         }
 
-        val exportedAt = numberField(root, "exportedAt", "exportedAt", min = 1L, max = MAX_TIMESTAMP)
-        val answers = decodeAnswers(root.opt("answers"))
+        val exportedAt = numberField(root, "exportedAt", 1L, MAX_TIMESTAMP)
+        val habits = decodeHabits(root.opt("habits"))
+        val checkIns = decodeCheckIns(root.opt("checkIns"), habits.map { it.id }.toSet())
         val settings = decodeSettings(root.opt("settings"))
-        return BackupData(exportedAt = exportedAt, answers = answers, settings = settings)
+        return BackupData(exportedAt = exportedAt, habits = habits, checkIns = checkIns, settings = settings)
     }
 
-    private fun decodeAnswers(value: Any?): List<Answer> {
-        val array = value as? JSONArray ?: fail("Повреждено поле «answers»: ожидается список ответов.")
-        if (array.length() > MAX_ANSWER_COUNT) {
-            fail("В резервной копии слишком много ответов.")
-        }
+    private fun decodeHabits(value: Any?): List<Habit> {
+        val array = value as? JSONArray ?: fail(BackupError.INVALID_DATA)
+        if (array.length() > HabitLimits.MAX_HABITS) fail(BackupError.INVALID_DATA)
 
         val seenIds = HashSet<String>(array.length())
-        val answers = ArrayList<Answer>(array.length())
+        val habits = ArrayList<Habit>(array.length())
         for (index in 0 until array.length()) {
-            val item = array.opt(index) as? JSONObject
-                ?: fail("Повреждена запись ответа №${index + 1}.")
-            val id = item.opt("id") as? String
-                ?: fail("Повреждён идентификатор ответа №${index + 1}.")
-            if (id.isBlank() || id.length > MAX_ID_LENGTH) {
-                fail("Повреждён идентификатор ответа №${index + 1}.")
-            }
-            if (!seenIds.add(id)) {
-                fail("В файле повторяется идентификатор ответа «$id».")
-            }
-            val timestamp = numberField(
-                item,
-                "timestamp",
-                "ответ №${index + 1}.timestamp",
-                min = 1L,
-                max = MAX_TIMESTAMP,
-            )
-            val sober = item.opt("sober") as? Boolean
-                ?: fail("Повреждено поле «sober» в ответе №${index + 1}.")
-            answers.add(Answer(id = id, timestamp = timestamp, sober = sober))
+            val item = array.opt(index) as? JSONObject ?: fail(BackupError.INVALID_DATA)
+            val id = item.opt("id") as? String ?: fail(BackupError.INVALID_DATA)
+            if (!validId(id) || !seenIds.add(id)) fail(BackupError.INVALID_DATA)
+            val name = item.opt("name") as? String ?: fail(BackupError.INVALID_DATA)
+            val question = item.opt("question") as? String ?: fail(BackupError.INVALID_DATA)
+            if (!validText(name, HabitLimits.MAX_NAME_LENGTH)) fail(BackupError.INVALID_DATA)
+            if (!validText(question, HabitLimits.MAX_QUESTION_LENGTH)) fail(BackupError.INVALID_DATA)
+            val createdAt = numberField(item, "createdAt", 1L, MAX_TIMESTAMP)
+            habits.add(Habit(id = id, name = name, question = question, createdAt = createdAt))
         }
-        return answers
+        return habits
+    }
+
+    private fun decodeCheckIns(value: Any?, habitIds: Set<String>): List<CheckIn> {
+        val array = value as? JSONArray ?: fail(BackupError.INVALID_DATA)
+        if (array.length() > MAX_CHECK_IN_COUNT) fail(BackupError.INVALID_DATA)
+
+        val seenIds = HashSet<String>(array.length())
+        val checkIns = ArrayList<CheckIn>(array.length())
+        for (index in 0 until array.length()) {
+            val item = array.opt(index) as? JSONObject ?: fail(BackupError.INVALID_DATA)
+            val id = item.opt("id") as? String ?: fail(BackupError.INVALID_DATA)
+            val habitId = item.opt("habitId") as? String ?: fail(BackupError.INVALID_DATA)
+            if (!validId(id) || !validId(habitId) || habitId !in habitIds || !seenIds.add(id)) {
+                fail(BackupError.INVALID_DATA)
+            }
+            val timestamp = numberField(item, "timestamp", 1L, MAX_TIMESTAMP)
+            val yes = item.opt("yes") as? Boolean ?: fail(BackupError.INVALID_DATA)
+            checkIns.add(CheckIn(id = id, habitId = habitId, timestamp = timestamp, yes = yes))
+        }
+        return checkIns
     }
 
     private fun decodeSettings(value: Any?): AppSettings {
-        val json = value as? JSONObject ?: fail("Повреждено поле «settings»: ожидаются настройки.")
+        val json = value as? JSONObject ?: fail(BackupError.INVALID_DATA)
 
         val enabled = booleanField(json, "remindersEnabled")
         val modeName = stringField(json, "reminderMode")
         val mode = when (modeName) {
             ReminderMode.FIXED.name -> ReminderMode.FIXED
             ReminderMode.RANDOM.name -> ReminderMode.RANDOM
-            else -> fail("Недопустимое значение поля «settings.reminderMode».")
+            else -> fail(BackupError.INVALID_DATA)
         }
-        val interval = intField(json, "intervalMinutes", "settings.intervalMinutes")
-        if (interval !in ReminderOptions.FIXED) {
-            fail("Недопустимое значение поля «settings.intervalMinutes».")
+        val interval = intField(json, "intervalMinutes")
+        if (interval !in ReminderOptions.FIXED) fail(BackupError.INVALID_DATA)
+        val randomMin = intField(json, "randomMinMinutes")
+        if (randomMin !in ReminderOptions.RANDOM_MIN) fail(BackupError.INVALID_DATA)
+        val randomMax = intField(json, "randomMaxMinutes")
+        if (randomMax !in ReminderOptions.RANDOM_MAX || randomMin >= randomMax) {
+            fail(BackupError.INVALID_DATA)
         }
-        val randomMin = intField(json, "randomMinMinutes", "settings.randomMinMinutes")
-        if (randomMin !in ReminderOptions.RANDOM_MIN) {
-            fail("Недопустимое значение поля «settings.randomMinMinutes».")
-        }
-        val randomMax = intField(json, "randomMaxMinutes", "settings.randomMaxMinutes")
-        if (randomMax !in ReminderOptions.RANDOM_MAX) {
-            fail("Недопустимое значение поля «settings.randomMaxMinutes».")
-        }
-        if (randomMin >= randomMax) {
-            fail("Повреждены случайные интервалы: минимум должен быть меньше максимума.")
-        }
-        val windowStart = intField(json, "windowStartMinute", "settings.windowStartMinute")
-        val windowEnd = intField(json, "windowEndMinute", "settings.windowEndMinute")
-        if (windowStart !in 0..1439 || windowEnd !in 0..1439) {
-            fail("Время активных часов должно быть в пределах суток.")
-        }
+        val windowStart = intField(json, "windowStartMinute")
+        val windowEnd = intField(json, "windowEndMinute")
+        if (windowStart !in 0..1439 || windowEnd !in 0..1439) fail(BackupError.INVALID_DATA)
         val themeName = stringField(json, "themeMode")
-        val theme = ThemeMode.entries.firstOrNull { it.key == themeName }
-            ?: fail("Недопустимое значение поля «settings.themeMode».")
+        val theme = ThemeMode.entries.firstOrNull { it.key == themeName } ?: fail(BackupError.INVALID_DATA)
+        val languageName = stringField(json, "language")
+        val language = AppLanguage.entries.firstOrNull { it.tag == languageName } ?: fail(BackupError.INVALID_DATA)
         val showStatus = booleanField(json, "showStatusNotification")
 
         return AppSettings(
@@ -162,34 +187,37 @@ object BackupCodec {
             ),
             themeMode = theme,
             showStatusNotification = showStatus,
+            language = language,
         )
     }
 
     private fun numberField(
         json: JSONObject,
         key: String,
-        label: String,
         min: Long = Long.MIN_VALUE,
         max: Long = Long.MAX_VALUE,
     ): Long {
-        val value = json.opt(key) as? Number ?: fail("Повреждено поле «$label».")
+        val value = json.opt(key) as? Number ?: fail(BackupError.INVALID_DATA)
         val asDouble = value.toDouble()
-        if (!asDouble.isFinite() || asDouble % 1.0 != 0.0) {
-            fail("Повреждено поле «$label».")
-        }
+        if (!asDouble.isFinite() || asDouble % 1.0 != 0.0) fail(BackupError.INVALID_DATA)
         val asLong = value.toLong()
-        if (asLong < min || asLong > max) fail("Недопустимое значение поля «$label».")
+        if (asLong < min || asLong > max) fail(BackupError.INVALID_DATA)
         return asLong
     }
 
-    private fun intField(json: JSONObject, key: String, label: String): Int =
-        numberField(json, key, label, min = Int.MIN_VALUE.toLong(), max = Int.MAX_VALUE.toLong()).toInt()
+    private fun intField(json: JSONObject, key: String): Int =
+        numberField(json, key, min = Int.MIN_VALUE.toLong(), max = Int.MAX_VALUE.toLong()).toInt()
 
     private fun booleanField(json: JSONObject, key: String): Boolean =
-        json.opt(key) as? Boolean ?: fail("Повреждено поле «settings.$key».")
+        json.opt(key) as? Boolean ?: fail(BackupError.INVALID_DATA)
 
     private fun stringField(json: JSONObject, key: String): String =
-        json.opt(key) as? String ?: fail("Повреждено поле «settings.$key».")
+        json.opt(key) as? String ?: fail(BackupError.INVALID_DATA)
 
-    private fun fail(message: String): Nothing = throw BackupFormatException(message)
+    private fun validId(id: String): Boolean = id.isNotBlank() && id.length <= HabitLimits.MAX_ID_LENGTH
+
+    private fun validText(value: String, maxLength: Int): Boolean =
+        value.isNotBlank() && value.length <= maxLength
+
+    private fun fail(error: BackupError): Nothing = throw BackupFormatException(error)
 }

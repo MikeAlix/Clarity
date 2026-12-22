@@ -1,5 +1,7 @@
 package com.claritymind.app.util
 
+import android.content.Context
+import com.claritymind.app.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -7,91 +9,123 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val RU = Locale.forLanguageTag("ru")
+private fun localeOf(context: Context): Locale =
+    context.resources.configuration.locales[0]
 
-private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", RU)
-private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMMM", RU)
-private val DAY_MONTH_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy", RU)
-private val FULL_DATE = DateTimeFormatter.ofPattern("EEEE, d MMMM", RU)
-private val DAY_HEADER = DateTimeFormatter.ofPattern("d MMMM, EEEE", RU)
-private val DAY_HEADER_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy, EEEE", RU)
-private val BACKUP_DATE = DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", RU)
+private fun isRussian(context: Context): Boolean =
+    localeOf(context).language.equals("ru", ignoreCase = true)
 
-fun capitalizeFirst(text: String): String =
-    text.replaceFirstChar { char -> if (char.isLowerCase()) char.titlecase(RU) else char.toString() }
+fun capitalizeFirst(text: String, locale: Locale): String =
+    text.replaceFirstChar { char -> if (char.isLowerCase()) char.titlecase(locale) else char.toString() }
 
 fun clockText(minuteOfDay: Int): String {
     val normalized = ((minuteOfDay % 1440) + 1440) % 1440
     return String.format(Locale.US, "%02d:%02d", normalized / 60, normalized % 60)
 }
 
-fun plural(count: Int, one: String, few: String, many: String): String {
-    val mod10 = count % 10
-    val mod100 = count % 100
-    val word = when {
-        mod10 == 1 && mod100 != 11 -> one
-        mod10 in 2..4 && mod100 !in 12..14 -> few
-        else -> many
-    }
-    return "$count $word"
-}
+fun checkInsCount(context: Context, count: Int): String =
+    context.resources.getQuantityString(R.plurals.check_ins_count, count, count)
 
-fun answersCount(count: Int): String = plural(count, "ответ", "ответа", "ответов")
+fun habitsCount(context: Context, count: Int): String =
+    context.resources.getQuantityString(R.plurals.habits_count, count, count)
 
-/** Genitive form for "N из M ...": "1 из 1 ответа", "2 из 5 ответов". */
-fun answersGenitive(count: Int): String =
-    if (count % 10 == 1 && count % 100 != 11) "ответа" else "ответов"
+private fun datePattern(context: Context, russian: String, english: String): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(if (isRussian(context)) russian else english, localeOf(context))
 
-fun formatFullDate(date: LocalDate): String = capitalizeFirst(date.format(FULL_DATE))
+fun formatFullDate(context: Context, date: LocalDate): String =
+    capitalizeFirst(
+        date.format(datePattern(context, "EEEE, d MMMM", "EEEE, MMMM d")),
+        localeOf(context),
+    )
 
 fun formatTime(timestamp: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-    Instant.ofEpochMilli(timestamp).atZone(zone).format(TIME_FORMAT)
+    Instant.ofEpochMilli(timestamp).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
 
-fun dayHeaderText(date: LocalDate, today: LocalDate): String = when (date) {
-    today -> "Сегодня"
-    today.minusDays(1) -> "Вчера"
-    else -> if (date.year == today.year) date.format(DAY_HEADER) else date.format(DAY_HEADER_YEAR)
+fun dayHeaderText(context: Context, date: LocalDate, today: LocalDate): String = when (date) {
+    today -> context.getString(R.string.day_today)
+    today.minusDays(1) -> context.getString(R.string.day_yesterday)
+    else -> {
+        val pattern = if (date.year == today.year) {
+            datePattern(context, "d MMMM, EEEE", "MMM d, EEEE")
+        } else {
+            datePattern(context, "d MMMM yyyy, EEEE", "MMM d, yyyy, EEEE")
+        }
+        capitalizeFirst(date.format(pattern), localeOf(context))
+    }
 }
 
-fun relativeDateTime(timestamp: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String {
+fun relativeDateTime(
+    context: Context,
+    timestamp: Long,
+    today: LocalDate,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
     val moment = Instant.ofEpochMilli(timestamp).atZone(zone)
     val date = moment.toLocalDate()
-    val time = moment.format(TIME_FORMAT)
+    val time = formatTime(timestamp, zone)
     return when (date) {
-        today -> "Сегодня, $time"
-        today.minusDays(1) -> "Вчера, $time"
-        else -> if (date.year == today.year) {
-            "${date.format(DAY_MONTH)}, $time"
-        } else {
-            "${date.format(DAY_MONTH_YEAR)}, $time"
+        today -> context.getString(R.string.date_relative_today, time)
+        today.minusDays(1) -> context.getString(R.string.date_relative_yesterday, time)
+        else -> {
+            val pattern = if (date.year == today.year) {
+                datePattern(context, "d MMMM", "MMM d")
+            } else {
+                datePattern(context, "d MMMM yyyy", "MMM d, yyyy")
+            }
+            context.getString(R.string.date_on_at, date.format(pattern), time)
         }
     }
 }
 
-fun backupDateText(timestamp: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-    Instant.ofEpochMilli(timestamp).atZone(zone).format(BACKUP_DATE)
-
-/** Lower-case phrase like "сегодня в 14:30" or "завтра в 08:00". */
+/** Lower-case phrase like "today at 14:30" or "tomorrow at 08:00". */
 fun nextTriggerText(
+    context: Context,
     nextAt: Long?,
     today: LocalDate,
     zone: ZoneId = ZoneId.systemDefault(),
 ): String {
-    if (nextAt == null) return "пока не запланирован"
+    if (nextAt == null) return context.getString(R.string.next_trigger_none)
     val moment = Instant.ofEpochMilli(nextAt).atZone(zone)
-    if (!moment.isAfter(ZonedDateTime.now(zone))) return "вот-вот"
-    val time = moment.format(TIME_FORMAT)
+    if (!moment.isAfter(ZonedDateTime.now(zone))) return context.getString(R.string.next_trigger_soon)
+    val time = formatTime(nextAt, zone)
     val date = moment.toLocalDate()
     return when {
-        date == today -> "сегодня в $time"
-        date == today.plusDays(1) -> "завтра в $time"
-        date.year == today.year -> "${date.format(DAY_MONTH)} в $time"
-        else -> "${date.format(DAY_MONTH_YEAR)} в $time"
+        date == today -> context.getString(R.string.date_today_at, time)
+        date == today.plusDays(1) -> context.getString(R.string.date_tomorrow_at, time)
+        else -> {
+            val pattern = if (date.year == today.year) {
+                datePattern(context, "d MMMM", "MMM d")
+            } else {
+                datePattern(context, "d MMMM yyyy", "MMM d, yyyy")
+            }
+            context.getString(R.string.date_on_at, date.format(pattern), time)
+        }
     }
 }
 
-fun windowDescription(startMinute: Int, endMinute: Int): String = when {
-    startMinute == endMinute -> "Окно одинаковое — напоминания приходят круглосуточно."
-    startMinute < endMinute -> "Активно с ${clockText(startMinute)} до ${clockText(endMinute)}."
-    else -> "Активно с ${clockText(startMinute)} до ${clockText(endMinute)} — окно переходит через полночь."
+fun windowDescription(context: Context, startMinute: Int, endMinute: Int): String {
+    val start = clockText(startMinute)
+    val end = clockText(endMinute)
+    return when {
+        startMinute == endMinute -> context.getString(R.string.window_around)
+        startMinute < endMinute -> context.getString(R.string.window_range, start, end)
+        else -> context.getString(R.string.window_overnight, start, end)
+    }
+}
+
+fun backupDateText(
+    context: Context,
+    timestamp: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String = Instant.ofEpochMilli(timestamp).atZone(zone).format(
+    datePattern(context, "d MMMM yyyy, HH:mm", "MMM d, yyyy, HH:mm"),
+)
+
+fun intervalLabel(context: Context, minutes: Int): String {
+    if (minutes < 60) return context.getString(R.string.interval_minutes, minutes)
+    return when {
+        minutes % 60 == 0 -> context.getString(R.string.interval_hours, minutes / 60)
+        minutes == 90 -> context.getString(R.string.interval_hour_half)
+        else -> context.getString(R.string.interval_minutes, minutes)
+    }
 }

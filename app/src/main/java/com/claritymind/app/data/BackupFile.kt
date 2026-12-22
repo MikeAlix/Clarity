@@ -17,8 +17,8 @@ object BackupFile {
         val resolver = context.applicationContext.contentResolver
         val bytes = resolver.openInputStream(uri)?.use { input ->
             readLimited(input, MAX_BACKUP_BYTES)
-        } ?: throw IOException("Не удалось открыть выбранный файл.")
-        if (bytes.isEmpty()) throw BackupFormatException("Файл пустой.")
+        } ?: throw IOException("Unable to open the selected file.")
+        if (bytes.isEmpty()) throw BackupFormatException(BackupError.EMPTY)
         return BackupCodec.decode(String(bytes, Charsets.UTF_8))
     }
 
@@ -32,7 +32,7 @@ object BackupFile {
             resolver.openOutputStream(uri, "w")
         } catch (_: IllegalArgumentException) {
             resolver.openOutputStream(uri, "w")
-        } ?: throw IOException("Не удалось открыть файл для записи.")
+        } ?: throw IOException("Unable to open the file for writing.")
         stream.use { output ->
             output.write(BackupCodec.encode(backup).toByteArray(Charsets.UTF_8))
             output.flush()
@@ -50,7 +50,7 @@ object BackupFile {
             if (count == 0) continue
             total += count
             if (total > limit) {
-                throw BackupFormatException("Файл слишком большой: резервная копия не может превышать 2 МБ.")
+                throw BackupFormatException(BackupError.TOO_LARGE)
             }
             output.write(buffer, 0, count)
         }

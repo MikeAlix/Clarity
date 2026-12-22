@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.claritymind.app.data.SettingsStore
+import com.claritymind.app.data.TrackerStore
 import com.claritymind.app.domain.ReminderMath
 import java.time.Instant
 import java.time.ZoneId
@@ -14,7 +15,7 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val app = context.applicationContext
         val config = SettingsStore(app).read().reminders
-        if (!config.enabled) {
+        if (!config.enabled || TrackerStore.get(app).habits().isEmpty()) {
             ReminderScheduler.cancel(app)
             return
         }
@@ -29,7 +30,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val insideWindow = ReminderMath.inWindow(localNow, config.windowStartMinute, config.windowEndMinute)
 
         if (insideWindow) {
-            NotificationHelper.showCheckIn(app)
+            CheckInPrompter.promptNext(app)
         } else {
             // A delayed alarm from the end of the window must not leave a stale question behind.
             NotificationHelper.cancel(app)

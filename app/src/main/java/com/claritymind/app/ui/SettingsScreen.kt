@@ -54,16 +54,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.claritymind.app.BuildConfig
 import com.claritymind.app.MainViewModel
+import com.claritymind.app.R
+import com.claritymind.app.data.AppLanguage
 import com.claritymind.app.data.ThemeMode
 import com.claritymind.app.domain.ReminderMode
 import com.claritymind.app.domain.ReminderOptions
-import com.claritymind.app.util.answersCount
 import com.claritymind.app.util.capitalizeFirst
+import com.claritymind.app.util.checkInsCount
 import com.claritymind.app.util.clockText
+import com.claritymind.app.util.intervalLabel
 import com.claritymind.app.util.nextTriggerText
 import com.claritymind.app.util.windowDescription
 import java.time.LocalDate
@@ -86,6 +91,7 @@ fun SettingsScreen(
     onWindowChange: (Int, Int) -> Unit,
     onShowStatusChange: (Boolean) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
     onClearHistory: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
@@ -95,9 +101,13 @@ fun SettingsScreen(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val locale = context.resources.configuration.locales[0]
     val zone = remember { ZoneId.systemDefault() }
     val today = LocalDate.now(zone)
     val config = state.settings.reminders
+    val hasHabits = state.habits.isNotEmpty()
+    val scheduleActive = config.enabled && hasHabits
 
     var showClearDialog by remember { mutableStateOf(false) }
     var editingWindow by remember { mutableStateOf<WindowField?>(null) }
@@ -110,7 +120,10 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "header") {
-                ScreenHeader(title = "Настройки", subtitle = "Расписание, тема и данные")
+                ScreenHeader(
+                    title = stringResource(R.string.settings_title),
+                    subtitle = stringResource(R.string.settings_subtitle),
+                )
             }
 
             if (!state.notificationsAllowed) {
@@ -127,29 +140,37 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Расписание",
+                                text = stringResource(R.string.schedule_title),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = if (config.enabled) "Вопросы приходят автоматически" else "Автоматические вопросы выключены",
+                                text = when {
+                                    !hasHabits -> stringResource(R.string.schedule_empty)
+                                    config.enabled -> stringResource(R.string.schedule_enabled_caption)
+                                    else -> stringResource(R.string.schedule_disabled_caption)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        Switch(checked = config.enabled, onCheckedChange = onToggleReminders)
+                        Switch(
+                            checked = scheduleActive,
+                            onCheckedChange = onToggleReminders,
+                            enabled = hasHabits,
+                        )
                     }
 
-                    AnimatedVisibility(visible = config.enabled) {
+                    AnimatedVisibility(visible = scheduleActive) {
                         Column {
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                                 modifier = Modifier.padding(vertical = 16.dp),
                             )
                             Text(
-                                text = "Режим",
+                                text = stringResource(R.string.mode_label),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -160,7 +181,7 @@ fun SettingsScreen(
                             when (config.mode) {
                                 ReminderMode.FIXED -> {
                                     Text(
-                                        text = "Спрашивать каждые",
+                                        text = stringResource(R.string.ask_every),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -171,7 +192,7 @@ fun SettingsScreen(
                                     ) {
                                         ReminderOptions.FIXED.forEach { minutes ->
                                             ChoiceChip(
-                                                label = ReminderOptions.label(minutes),
+                                                label = intervalLabel(context, minutes),
                                                 selected = config.intervalMinutes == minutes,
                                                 onClick = { onFixedIntervalChange(minutes) },
                                             )
@@ -181,27 +202,27 @@ fun SettingsScreen(
 
                                 ReminderMode.RANDOM -> {
                                     Text(
-                                        text = "Случайный интервал",
+                                        text = stringResource(R.string.random_interval),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         RangeSelector(
-                                            label = "От",
-                                            value = ReminderOptions.label(config.minIntervalMinutes),
+                                            label = stringResource(R.string.random_from),
+                                            value = intervalLabel(context, config.minIntervalMinutes),
                                             modifier = Modifier.weight(1f),
                                             onClick = { editingRandom = RandomField.MIN },
                                         )
                                         RangeSelector(
-                                            label = "До",
-                                            value = ReminderOptions.label(config.maxIntervalMinutes),
+                                            label = stringResource(R.string.random_to),
+                                            value = intervalLabel(context, config.maxIntervalMinutes),
                                             modifier = Modifier.weight(1f),
                                             onClick = { editingRandom = RandomField.MAX },
                                         )
                                     }
                                     Text(
-                                        text = "Вопрос придёт в случайный момент внутри диапазона — так к нему сложнее подготовиться.",
+                                        text = stringResource(R.string.random_hint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(top = 8.dp),
@@ -229,12 +250,15 @@ fun SettingsScreen(
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            text = "Следующее напоминание",
+                                            text = stringResource(R.string.next_reminder_label),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Text(
-                                            text = capitalizeFirst(nextTriggerText(state.nextTriggerAt, today, zone)),
+                                            text = capitalizeFirst(
+                                                nextTriggerText(context, state.nextTriggerAt, today, zone),
+                                                locale,
+                                            ),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
@@ -244,7 +268,7 @@ fun SettingsScreen(
 
                             TextButton(
                                 onClick = onSendTest,
-                                enabled = state.notificationsAllowed,
+                                enabled = state.notificationsAllowed && hasHabits,
                                 contentPadding = PaddingValues(horizontal = 0.dp),
                                 modifier = Modifier.padding(top = 4.dp),
                             ) {
@@ -254,13 +278,13 @@ fun SettingsScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text("Отправить вопрос сейчас")
+                                Text(stringResource(R.string.send_test))
                             }
                             Text(
-                                text = if (state.notificationsAllowed) {
-                                    "Проверочное уведомление тоже попадёт в историю."
-                                } else {
-                                    "Сначала разреши уведомления — без них вопрос не появится."
+                                text = when {
+                                    !state.notificationsAllowed -> stringResource(R.string.test_hint_no_permission)
+                                    !hasHabits -> stringResource(R.string.test_hint_no_habits)
+                                    else -> stringResource(R.string.test_hint_available)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -277,12 +301,12 @@ fun SettingsScreen(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = "Статус в шторке",
+                                        text = stringResource(R.string.status_toggle_title),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        text = "Тихое уведомление: следующий вопрос, ответы за сегодня и последний ответ.",
+                                        text = stringResource(R.string.status_toggle_text),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(top = 2.dp),
@@ -302,12 +326,12 @@ fun SettingsScreen(
             item(key = "window") {
                 ClarityCard {
                     Text(
-                        text = "Активные часы",
+                        text = stringResource(R.string.active_hours_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Вопросы приходят только в этот промежуток времени.",
+                        text = stringResource(R.string.active_hours_text),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
@@ -315,20 +339,20 @@ fun SettingsScreen(
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RangeSelector(
-                            label = "С",
+                            label = stringResource(R.string.time_from),
                             value = clockText(config.windowStartMinute),
                             modifier = Modifier.weight(1f),
                             onClick = { editingWindow = WindowField.START },
                         )
                         RangeSelector(
-                            label = "До",
+                            label = stringResource(R.string.time_to),
                             value = clockText(config.windowEndMinute),
                             modifier = Modifier.weight(1f),
                             onClick = { editingWindow = WindowField.END },
                         )
                     }
                     Text(
-                        text = windowDescription(config.windowStartMinute, config.windowEndMinute),
+                        text = windowDescription(context, config.windowStartMinute, config.windowEndMinute),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -343,12 +367,12 @@ fun SettingsScreen(
             item(key = "appearance") {
                 ClarityCard {
                     Text(
-                        text = "Оформление",
+                        text = stringResource(R.string.appearance_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Тема интерфейса",
+                        text = stringResource(R.string.theme_label),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
@@ -360,13 +384,40 @@ fun SettingsScreen(
                     ) {
                         ThemeMode.entries.forEach { mode ->
                             ChoiceChip(
-                                label = when (mode) {
-                                    ThemeMode.SYSTEM -> "Система"
-                                    ThemeMode.LIGHT -> "Светлая"
-                                    ThemeMode.DARK -> "Тёмная"
-                                },
+                                label = stringResource(
+                                    when (mode) {
+                                        ThemeMode.SYSTEM -> R.string.theme_system
+                                        ThemeMode.LIGHT -> R.string.theme_light
+                                        ThemeMode.DARK -> R.string.theme_dark
+                                    },
+                                ),
                                 selected = state.settings.themeMode == mode,
                                 onClick = { onThemeChange(mode) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.language_label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppLanguage.entries.forEach { language ->
+                            ChoiceChip(
+                                label = stringResource(
+                                    when (language) {
+                                        AppLanguage.SYSTEM -> R.string.language_system
+                                        AppLanguage.RUSSIAN -> R.string.language_russian
+                                        AppLanguage.ENGLISH -> R.string.language_english
+                                    },
+                                ),
+                                selected = state.settings.language == language,
+                                onClick = { onLanguageChange(language) },
                             )
                         }
                     }
@@ -376,24 +427,27 @@ fun SettingsScreen(
             item(key = "data") {
                 ClarityCard {
                     Text(
-                        text = "Данные",
+                        text = stringResource(R.string.data_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "${answersCount(state.answers.size)} · хранятся только на этом устройстве",
+                        text = stringResource(
+                            R.string.data_summary,
+                            checkInsCount(context, state.checkIns.size),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        text = "Резервная копия",
+                        text = stringResource(R.string.backup_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Сохрани историю и настройки в JSON-файл или восстанови их из него.",
+                        text = stringResource(R.string.backup_text),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
@@ -409,7 +463,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Экспорт")
+                            Text(stringResource(R.string.action_export))
                         }
                         OutlinedButton(
                             onClick = onImportBackup,
@@ -417,11 +471,11 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Импорт")
+                            Text(stringResource(R.string.action_import))
                         }
                     }
                     Text(
-                        text = "Файл не зашифрован: храни его в надёжном месте. При импорте текущие данные заменяются.",
+                        text = stringResource(R.string.backup_warning),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -432,14 +486,14 @@ fun SettingsScreen(
                     )
                     OutlinedButton(
                         onClick = { showClearDialog = true },
-                        enabled = state.answers.isNotEmpty(),
+                        enabled = state.checkIns.isNotEmpty(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (state.answers.isNotEmpty()) {
+                            if (state.checkIns.isNotEmpty()) {
                                 MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
                             } else {
                                 MaterialTheme.colorScheme.outlineVariant
@@ -452,14 +506,14 @@ fun SettingsScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Очистить историю")
+                        Text(stringResource(R.string.clear_history))
                     }
                 }
             }
 
             item(key = "footer") {
                 Text(
-                    text = "Clarity · версия ${BuildConfig.VERSION_NAME}\nИстория и настройки остаются на устройстве.",
+                    text = stringResource(R.string.footer, BuildConfig.VERSION_NAME),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -473,7 +527,9 @@ fun SettingsScreen(
         editingWindow?.let { field ->
             val initial = if (field == WindowField.START) config.windowStartMinute else config.windowEndMinute
             TimeDialog(
-                title = if (field == WindowField.START) "Начало активных часов" else "Конец активных часов",
+                title = stringResource(
+                    if (field == WindowField.START) R.string.active_start_title else R.string.active_end_title,
+                ),
                 initialMinuteOfDay = initial,
                 onDismiss = { editingWindow = null },
                 onConfirm = { minute ->
@@ -490,10 +546,12 @@ fun SettingsScreen(
         editingRandom?.let { field ->
             val isMin = field == RandomField.MIN
             ChoiceListDialog(
-                title = if (isMin) "Минимальный интервал" else "Максимальный интервал",
+                title = stringResource(
+                    if (isMin) R.string.random_min_title else R.string.random_max_title,
+                ),
                 options = if (isMin) ReminderOptions.RANDOM_MIN else ReminderOptions.RANDOM_MAX,
                 selected = if (isMin) config.minIntervalMinutes else config.maxIntervalMinutes,
-                optionLabel = { ReminderOptions.label(it) },
+                optionLabel = { intervalLabel(context, it) },
                 onSelect = { minutes ->
                     if (isMin) onRandomMinChange(minutes) else onRandomMaxChange(minutes)
                 },
@@ -503,7 +561,6 @@ fun SettingsScreen(
 
         if (showClearDialog) {
             ClearHistoryDialog(
-                count = state.answers.size,
                 onConfirm = {
                     showClearDialog = false
                     onClearHistory()
@@ -521,8 +578,8 @@ private fun ReminderModeSelector(
     onModeChange: (ReminderMode) -> Unit,
 ) {
     val options = listOf(
-        ReminderMode.FIXED to "По интервалу",
-        ReminderMode.RANDOM to "Случайно",
+        ReminderMode.FIXED to stringResource(R.string.mode_fixed),
+        ReminderMode.RANDOM to stringResource(R.string.mode_random),
     )
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (value, label) ->
@@ -628,12 +685,12 @@ private fun TimeDialog(
         text = { TimePicker(state = pickerState) },
         confirmButton = {
             TextButton(onClick = { onConfirm(pickerState.hour * 60 + pickerState.minute) }) {
-                Text("Готово")
+                Text(stringResource(R.string.action_done))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена")
+                Text(stringResource(R.string.action_cancel))
             }
         },
     )
@@ -679,7 +736,7 @@ private fun ChoiceListDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Закрыть")
+                Text(stringResource(R.string.action_close))
             }
         },
     )
@@ -687,30 +744,29 @@ private fun ChoiceListDialog(
 
 @Composable
 private fun ClearHistoryDialog(
-    count: Int,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Очистить историю?", style = MaterialTheme.typography.titleLarge) },
-        text = {
+        title = {
             Text(
-                text = "Будут удалены все записи: ${answersCount(count)}. Это действие нельзя отменить.",
-                style = MaterialTheme.typography.bodyMedium,
+                text = stringResource(R.string.clear_history_dialog_title),
+                style = MaterialTheme.typography.titleLarge,
             )
         },
+        text = { Text(stringResource(R.string.clear_history_dialog_text)) },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
-                Text("Очистить")
+                Text(stringResource(R.string.action_clear))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Отмена")
+                Text(stringResource(R.string.action_cancel))
             }
         },
     )

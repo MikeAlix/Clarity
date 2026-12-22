@@ -16,15 +16,26 @@ enum class ThemeMode(val key: String) {
     }
 }
 
+enum class AppLanguage(val tag: String) {
+    SYSTEM("system"),
+    RUSSIAN("ru"),
+    ENGLISH("en");
+
+    companion object {
+        fun fromTag(tag: String?): AppLanguage = entries.firstOrNull { it.tag == tag } ?: SYSTEM
+    }
+}
+
 data class AppSettings(
     val reminders: ReminderConfig = ReminderConfig(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val showStatusNotification: Boolean = true,
+    val language: AppLanguage = AppLanguage.SYSTEM,
 )
 
 class SettingsStore(context: Context) {
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun read(): AppSettings {
         val fixedInterval = ReminderOptions.fixedOrDefault(prefs.getInt(KEY_INTERVAL, ReminderOptions.DEFAULT_FIXED))
@@ -52,6 +63,7 @@ class SettingsStore(context: Context) {
             ),
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME, null)),
             showStatusNotification = prefs.getBoolean(KEY_SHOW_STATUS, true),
+            language = AppLanguage.fromTag(prefs.getString(KEY_LANGUAGE, null)),
         )
     }
 
@@ -66,6 +78,7 @@ class SettingsStore(context: Context) {
             .putInt(KEY_WINDOW_END, settings.reminders.windowEndMinute)
             .putString(KEY_THEME, settings.themeMode.key)
             .putBoolean(KEY_SHOW_STATUS, settings.showStatusNotification)
+            .putString(KEY_LANGUAGE, settings.language.tag)
             .apply()
     }
 
@@ -87,7 +100,9 @@ class SettingsStore(context: Context) {
         const val KEY_WINDOW_END = "window_end_minute"
         const val KEY_THEME = "theme_mode"
         const val KEY_SHOW_STATUS = "show_status_notification"
+        const val KEY_LANGUAGE = "language"
         const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
         const val KEY_NEXT_TRIGGER = "next_trigger_at"
+        const val KEY_LAST_PROMPTED_HABIT = "last_prompted_habit"
     }
 }

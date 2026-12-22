@@ -1,33 +1,39 @@
 package com.claritymind.app
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
-import com.claritymind.app.data.Answer
-import com.claritymind.app.data.AnswerStore
+import com.claritymind.app.data.AppLanguage
 import com.claritymind.app.data.AppSettings
 import com.claritymind.app.data.BackupData
 import com.claritymind.app.data.BackupFile
+import com.claritymind.app.data.CheckIn
+import com.claritymind.app.data.Habit
 import com.claritymind.app.data.SettingsStore
 import com.claritymind.app.data.ThemeMode
+import com.claritymind.app.data.TrackerStore
 import com.claritymind.app.domain.HistoryFilter
 import com.claritymind.app.domain.ReminderConfig
 import com.claritymind.app.domain.ReminderMode
 import com.claritymind.app.domain.ReminderOptions
+import com.claritymind.app.reminder.CheckInPrompter
 import com.claritymind.app.reminder.NotificationHelper
 import com.claritymind.app.reminder.ReminderScheduler
 import com.claritymind.app.reminder.StatusNotifier
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 
+@SuppressLint("StaticFieldLeak") // ViewModel only keeps the application context, never an Activity.
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     data class UiState(
-        val answers: List<Answer> = emptyList(),
+        val habits: List<Habit> = emptyList(),
+        val checkIns: List<CheckIn> = emptyList(),
         val settings: AppSettings = AppSettings(),
         val notificationsAllowed: Boolean = false,
         val nextTriggerAt: Long? = null,
@@ -36,28 +42,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private val app = application.applicationContext
-    private val store = AnswerStore.get(app)
+    private val store = TrackerStore.get(app)
     private val settingsStore = SettingsStore(app)
     private val prefs = app.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
-    private var lastDeleted: Answer? = null
+    private var lastDeleted: CheckIn? = null
 
     init {
         refresh()
     }
 
-    /** Reloads everything from the local stores and makes sure the alarm is still armed. */
+    /** Reloads local data and makes sure the alarm reflects the current habits and settings. */
     fun refresh() {
         val settings = settingsStore.read()
         ReminderScheduler.ensureScheduled(app)
+        val snapshot = store.snapshot()
         val next = prefs.getLong(SettingsStore.KEY_NEXT_TRIGGER, 0L)
-            .takeIf { it > 0L && settings.reminders.enabled }
+            .takeIf { it > 0L && settings.reminders.enabled && snapshot.habits.isNotEmpty() }
         _uiState.update { current ->
             current.copy(
-                answers = store.all(),
+                habits = snapshot.habits,
+                checkIns = snapshot.checkIns,
                 settings = settings,
                 notificationsAllowed = NotificationHelper.canPostNotifications(app),
                 nextTriggerAt = next,
@@ -66,35 +74,88 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun recordAnswer(sober: Boolean) {
-        store.add(Answer(timestamp = System.currentTimeMillis(), sober = sober))
-        NotificationHelper.cancel(app)
-        StatusNotifier.update(app)
-        _uiState.update { it.copy(answers = store.all()) }
+    fun addHabit(name: String, question: String): Boolean {
+        val wasEmpty = store.habits().isEmpty()
+        val habit = Habit(
+            name = name.trim(),
+            question = question.trim(),
+            createdAt = System.currentTimeMillis(),
+        )
+        if (!store.addHabit(habit)) return false
+        if (wasEmpty) {
+            ReminderScheduler.scheduleFresh(app)
+        } else {
+            StatusNotifier.update(app)
+        }
+        updateLocalState()
+        return true
     }
 
-    fun deleteAnswer(id: String) {
-        val target = store.all().firstOrNull { it.id == id } ?: return
-        if (store.delete(id)) {
-            lastDeleted = target
-            StatusNotifier.update(app)
-            _uiState.update { it.copy(answers = store.all()) }
+    fun updateHabit(id: String, name: String, question: String): Boolean {
+        val current = store.habits().firstOrNull { it.id == id } ?: return false
+        val updated = current.copy(name = name.trim(), question = question.trim())
+        if (!store.updateHabit(updated)) return false
+        if (prefs.getString(SettingsStore.KEY_LAST_PROMPTED_HABIT, null) == id) {
+            NotificationHelper.cancel(app)
         }
+        StatusNotifier.update(app)
+        updateLocalState()
+        return true
+    }
+
+    fun deleteHabit(id: String): Boolean {
+        if (!store.deleteHabit(id)) return false
+        lastDeleted = null
+        NotificationHelper.cancel(app)
+        if (store.habits().isEmpty()) {
+            ReminderScheduler.cancel(app)
+        } else {
+            StatusNotifier.update(app)
+        }
+        updateLocalState()
+        return true
+    }
+
+    fun recordAnswer(habitId: String, yes: Boolean) {
+        val saved = store.addCheckIn(
+            CheckIn(
+                habitId = habitId,
+                timestamp = System.currentTimeMillis(),
+                yes = yes,
+            ),
+        )
+        if (!saved) return
+        if (prefs.getString(SettingsStore.KEY_LAST_PROMPTED_HABIT, null) == habitId) {
+            NotificationHelper.cancel(app)
+        }
+        StatusNotifier.update(app)
+        updateLocalState()
+    }
+
+    fun deleteCheckIn(id: String): Boolean {
+        val target = store.checkIns().firstOrNull { it.id == id } ?: return false
+        if (!store.deleteCheckIn(id)) return false
+        lastDeleted = target
+        StatusNotifier.update(app)
+        updateLocalState()
+        return true
     }
 
     fun undoDelete() {
-        val answer = lastDeleted ?: return
+        val entry = lastDeleted ?: return
         lastDeleted = null
-        store.add(answer)
-        StatusNotifier.update(app)
-        _uiState.update { it.copy(answers = store.all()) }
+        if (store.addCheckIn(entry)) {
+            StatusNotifier.update(app)
+            updateLocalState()
+        }
     }
 
     fun clearHistory() {
         lastDeleted = null
-        store.clear()
-        StatusNotifier.update(app)
-        _uiState.update { it.copy(answers = emptyList()) }
+        if (store.clearCheckIns()) {
+            StatusNotifier.update(app)
+            updateLocalState()
+        }
     }
 
     fun setFilter(filter: HistoryFilter) {
@@ -140,6 +201,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(settings = updated) }
     }
 
+    fun setLanguage(language: AppLanguage) {
+        val current = settingsStore.read()
+        val updated = current.copy(language = language)
+        settingsStore.write(updated)
+        _uiState.update { it.copy(settings = updated) }
+    }
+
     fun setShowStatus(enabled: Boolean) {
         val current = settingsStore.read()
         val updated = current.copy(showStatusNotification = enabled)
@@ -153,22 +221,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showOnboarding = false) }
     }
 
-    /** Posts the question immediately. The schedule is not changed; the answer is stored normally. */
+    /** Posts the next habit question immediately. The schedule itself is not changed. */
     fun sendCheckInNow() {
-        NotificationHelper.showCheckIn(app)
+        CheckInPrompter.promptNext(app)
         _uiState.update { it.copy(notificationsAllowed = NotificationHelper.canPostNotifications(app)) }
     }
 
-    /** Writes the current history and settings to a user-selected document. Runs off the main thread. */
+    /** Writes the current habits, check-ins and settings to a user-selected document. */
     suspend fun exportBackup(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         try {
+            val snapshot = store.snapshot()
             val backup = BackupData(
                 exportedAt = System.currentTimeMillis(),
-                answers = store.all(),
+                habits = snapshot.habits,
+                checkIns = snapshot.checkIns,
                 settings = settingsStore.read(),
             )
             BackupFile.write(app, uri, backup)
-            Result.success(backup.answers.size)
+            Result.success(backup.checkIns.size)
         } catch (error: Exception) {
             Result.failure(error)
         }
@@ -184,11 +254,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Replaces history and settings with an already validated backup and resets the schedule.
-     * The in-memory history changes only after answers.json has been written successfully.
+     * Replaces habits, history and settings with an already validated backup and resets the
+     * schedule. In-memory data changes only after tracker.json has been written successfully.
      */
     fun restoreBackup(backup: BackupData): Boolean {
-        if (!store.replaceAll(backup.answers)) return false
+        if (!store.replaceAll(backup.habits, backup.checkIns)) return false
         settingsStore.write(backup.settings)
         lastDeleted = null
         NotificationHelper.cancel(app)
@@ -204,7 +274,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settingsStore.write(updated)
         ReminderScheduler.scheduleFresh(app)
         val next = prefs.getLong(SettingsStore.KEY_NEXT_TRIGGER, 0L)
-            .takeIf { it > 0L && updated.reminders.enabled }
+            .takeIf { it > 0L && updated.reminders.enabled && store.habits().isNotEmpty() }
         _uiState.update { it.copy(settings = updated, nextTriggerAt = next) }
+    }
+
+    private fun updateLocalState() {
+        val snapshot = store.snapshot()
+        val settings = settingsStore.read()
+        val next = prefs.getLong(SettingsStore.KEY_NEXT_TRIGGER, 0L)
+            .takeIf { it > 0L && settings.reminders.enabled && snapshot.habits.isNotEmpty() }
+        _uiState.update {
+            it.copy(
+                habits = snapshot.habits,
+                checkIns = snapshot.checkIns,
+                settings = settings,
+                nextTriggerAt = next,
+                notificationsAllowed = NotificationHelper.canPostNotifications(app),
+            )
+        }
     }
 }

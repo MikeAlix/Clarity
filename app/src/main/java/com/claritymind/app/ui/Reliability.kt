@@ -24,31 +24,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.claritymind.app.R
 
-/**
- * Short manufacturer-specific hints. Names of the menu items differ between ROM versions,
- * so the wording is intentionally generic.
- */
 @Composable
 fun OemHintsList(modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OemHintRow(
-            title = "Xiaomi / Redmi / POCO",
-            text = "«Автозапуск» → Clarity; «Батарея» → «Без ограничений»",
-        )
-        OemHintRow(
-            title = "Huawei / Honor",
-            text = "«Запуск приложений» → Clarity вручную; «Батарея» → не ограничивать",
-        )
-        OemHintRow(
-            title = "Samsung",
-            text = "«Батарея» → «Ограничения фоновой работы» → «Не ограничивать»",
-        )
-        OemHintRow(
-            title = "OPPO / vivo / realme / OnePlus",
-            text = "«Автозапуск» и «Фоновая активность» → разрешить",
-        )
+        OemHintRow(title = "Xiaomi / Redmi / POCO", text = stringResource(R.string.oem_xiaomi_hint))
+        OemHintRow(title = "Huawei / Honor", text = stringResource(R.string.oem_huawei_hint))
+        OemHintRow(title = "Samsung", text = stringResource(R.string.oem_samsung_hint))
+        OemHintRow(title = "OPPO / vivo / realme / OnePlus", text = stringResource(R.string.oem_oppo_hint))
     }
 }
 
@@ -84,34 +70,32 @@ fun ReliabilityOnboardingDialog(
         },
         title = {
             Text(
-                text = "Чтобы напоминания не пропадали",
+                text = stringResource(R.string.reliability_title),
                 style = MaterialTheme.typography.titleLarge,
             )
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    text = "Android и прошивки Xiaomi, Huawei, Samsung и других производителей могут задерживать фоновые уведомления или «усыплять» приложение.",
+                    text = stringResource(R.string.reliability_intro_dialog),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Чтобы вопросы приходили вовремя:",
+                    text = stringResource(R.string.reliability_steps_heading),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "1. Разреши уведомления.\n" +
-                        "2. Включи автозапуск для Clarity.\n" +
-                        "3. Выбери для батареи «Без ограничений» или «Не оптимизировать».",
+                    text = stringResource(R.string.reliability_steps),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Где искать на разных прошивках:",
+                    text = stringResource(R.string.reliability_paths_heading),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -119,7 +103,7 @@ fun ReliabilityOnboardingDialog(
                 OemHintsList()
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Названия пунктов зависят от версии прошивки.",
+                    text = stringResource(R.string.reliability_paths_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -127,12 +111,12 @@ fun ReliabilityOnboardingDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Понятно")
+                Text(stringResource(R.string.action_got_it))
             }
         },
         dismissButton = {
             TextButton(onClick = onOpenAppSettings) {
-                Text("Настройки")
+                Text(stringResource(R.string.action_settings))
             }
         },
     )
@@ -153,14 +137,14 @@ fun ReliabilityCard(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Чтобы напоминания не пропадали",
+                text = stringResource(R.string.reliability_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
         }
         Text(
-            text = "Android и прошивки могут задерживать фоновые вопросы. Если уведомления приходят с опозданием или не приходят, проверь настройки:",
+            text = stringResource(R.string.reliability_card_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
@@ -168,7 +152,7 @@ fun ReliabilityCard(
         Spacer(Modifier.height(12.dp))
         OemHintsList()
         Text(
-            text = "Названия пунктов зависят от версии прошивки. В настройках приложения ищи разделы «Батарея» и «Автозапуск».",
+            text = stringResource(R.string.reliability_card_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp),
@@ -185,7 +169,7 @@ fun ReliabilityCard(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Открыть настройки приложения")
+            Text(stringResource(R.string.open_app_settings))
         }
     }
 }

@@ -1,3 +1,3 @@
 package com.claritymind.app.domain
 
-enum class HistoryFilter { ALL, SOBER, DRANK }
+enum class HistoryFilter { ALL, YES, NO }

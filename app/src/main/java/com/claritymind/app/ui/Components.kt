@@ -33,9 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.claritymind.app.data.Answer
+import com.claritymind.app.R
+import com.claritymind.app.data.CheckIn
 
 @Composable
 fun ClarityCard(
@@ -96,12 +98,12 @@ fun NotificationPermissionCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Уведомления выключены",
+                    text = stringResource(R.string.permission_title),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
             Text(
-                text = "Без них приложение не сможет спрашивать «Ты трезв сейчас?» по расписанию.",
+                text = stringResource(R.string.permission_text),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 6.dp),
             )
@@ -118,7 +120,7 @@ fun NotificationPermissionCard(
                         contentColor = MaterialTheme.colorScheme.tertiaryContainer,
                     ),
                 ) {
-                    Text("Разрешить")
+                    Text(stringResource(R.string.action_allow))
                 }
                 Spacer(Modifier.width(8.dp))
                 TextButton(
@@ -127,7 +129,7 @@ fun NotificationPermissionCard(
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     ),
                 ) {
-                    Text("Настройки")
+                    Text(stringResource(R.string.action_settings))
                 }
             }
         }
@@ -135,15 +137,15 @@ fun NotificationPermissionCard(
 }
 
 @Composable
-fun AnswerRow(
-    answer: Answer,
+fun CheckInRow(
+    checkIn: CheckIn,
     caption: String,
     modifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val container = if (answer.sober) colors.primaryContainer else colors.errorContainer
-    val content = if (answer.sober) colors.onPrimaryContainer else colors.onErrorContainer
+    val container = if (checkIn.yes) colors.primaryContainer else colors.errorContainer
+    val content = if (checkIn.yes) colors.onPrimaryContainer else colors.onErrorContainer
 
     Row(
         modifier = modifier
@@ -159,7 +161,7 @@ fun AnswerRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (answer.sober) Icons.Rounded.Check else Icons.Rounded.Close,
+                imageVector = if (checkIn.yes) Icons.Rounded.Check else Icons.Rounded.Close,
                 contentDescription = null,
                 tint = content,
                 modifier = Modifier.size(20.dp),
@@ -168,7 +170,7 @@ fun AnswerRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = if (answer.sober) "Трезв" else "Выпил",
+                text = stringResource(if (checkIn.yes) R.string.state_yes else R.string.state_no),
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.onSurface,
             )
@@ -182,7 +184,7 @@ fun AnswerRow(
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,
-                    contentDescription = "Удалить ответ",
+                    contentDescription = stringResource(R.string.delete_checkin_desc),
                     tint = colors.onSurfaceVariant,
                 )
             }

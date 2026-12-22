@@ -1,6 +1,6 @@
 package com.claritymind.app.domain
 
-import com.claritymind.app.data.Answer
+import com.claritymind.app.data.CheckIn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -16,84 +16,93 @@ class StatsTest {
     private fun ts(date: LocalDate, hour: Int, minute: Int = 0): Long =
         LocalDateTime.of(date, LocalTime.of(hour, minute)).atZone(zone).toInstant().toEpochMilli()
 
-    private fun answer(date: LocalDate, hour: Int, sober: Boolean, minute: Int = 0): Answer =
-        Answer(
-            id = "$date-$hour-$minute-$sober",
+    private fun entry(
+        date: LocalDate,
+        hour: Int,
+        yes: Boolean,
+        minute: Int = 0,
+        habitId: String = "sleep",
+    ): CheckIn =
+        CheckIn(
+            id = "$habitId-$date-$hour-$minute-$yes",
+            habitId = habitId,
             timestamp = ts(date, hour, minute),
-            sober = sober,
+            yes = yes,
         )
 
     @Test
-    fun `empty history has no percentages and no streak`() {
+    fun `empty history has no percentages`() {
         val stats = Stats.overall(emptyList(), today, zone)
         assertEquals(0, stats.total)
-        assertNull(stats.soberPercent)
+        assertNull(stats.yesPercent)
         assertNull(stats.last7Percent)
-        assertEquals(0, stats.currentSoberStreak)
-        assertEquals(0, stats.todaySober)
-        assertEquals(0, stats.todayDrank)
+        assertEquals(0, stats.todayYes)
+        assertEquals(0, stats.todayNo)
     }
 
     @Test
-    fun `overall counts today week and streak`() {
-        val answers = listOf(
-            answer(today, 9, true),
-            answer(today, 12, false),
-            answer(today, 15, true),
-            answer(today.minusDays(1), 20, true),
-            answer(today.minusDays(6), 10, true),
-            answer(today.minusDays(7), 10, false),
-            answer(today.minusDays(8), 10, true),
-        ).sortedByDescending { it.timestamp }
+    fun `overall counts today, week and all answers`() {
+        val entries = listOf(
+            entry(today, 9, true),
+            entry(today, 12, false),
+            entry(today, 15, true),
+            entry(today.minusDays(1), 20, true),
+            entry(today.minusDays(6), 10, true),
+            entry(today.minusDays(7), 10, false),
+            entry(today.minusDays(8), 10, true),
+        )
 
-        val stats = Stats.overall(answers, today, zone)
+        val stats = Stats.overall(entries, today, zone)
         assertEquals(7, stats.total)
-        assertEquals(5, stats.sober)
-        assertEquals(2, stats.drank)
-        assertEquals(2, stats.todaySober)
-        assertEquals(1, stats.todayDrank)
+        assertEquals(5, stats.yes)
+        assertEquals(2, stats.no)
+        assertEquals(2, stats.todayYes)
+        assertEquals(1, stats.todayNo)
         assertEquals(5, stats.last7Total)
-        assertEquals(4, stats.last7Sober)
+        assertEquals(4, stats.last7Yes)
         assertEquals(80, stats.last7Percent)
-        assertEquals(1, stats.currentSoberStreak)
-        assertEquals(71, stats.soberPercent)
+        assertEquals(71, stats.yesPercent)
     }
 
     @Test
-    fun `streak is zero when the latest answer is not sober`() {
-        val answers = listOf(answer(today, 12, true), answer(today, 13, false))
-        assertEquals(0, Stats.overall(answers, today, zone).currentSoberStreak)
-    }
+    fun `answers from another habit are only counted when passed in`() {
+        val sleep = listOf(entry(today, 9, true), entry(today, 10, false))
+        val walk = listOf(entry(today, 11, true, habitId = "walk"))
 
-    @Test
-    fun `streak counts all consecutive sober answers`() {
-        val answers = (0..4).map { answer(today.minusDays(it.toLong()), 10, true) }
-        assertEquals(5, Stats.overall(answers, today, zone).currentSoberStreak)
+        val sleepStats = Stats.overall(sleep, today, zone)
+        assertEquals(2, sleepStats.total)
+        assertEquals(1, sleepStats.yes)
+        assertEquals(1, sleepStats.no)
+
+        val allStats = Stats.overall(sleep + walk, today, zone)
+        assertEquals(3, allStats.total)
+        assertEquals(2, allStats.yes)
+        assertEquals(1, allStats.no)
     }
 
     @Test
     fun `daily counts cover the requested span oldest first`() {
-        val answers = listOf(
-            answer(today, 9, true),
-            answer(today, 10, true),
-            answer(today, 11, false),
-            answer(today.minusDays(2), 9, false),
-            answer(today.minusDays(13), 9, true),
-            answer(today.minusDays(14), 9, true),
+        val entries = listOf(
+            entry(today, 9, true),
+            entry(today, 10, true),
+            entry(today, 11, false),
+            entry(today.minusDays(2), 9, false),
+            entry(today.minusDays(13), 9, true),
+            entry(today.minusDays(14), 9, true),
         )
-        val days = Stats.dailyCounts(answers, today, 14, zone)
+        val days = Stats.dailyCounts(entries, today, 14, zone)
         assertEquals(14, days.size)
         assertEquals(today.minusDays(13), days.first().date)
         assertEquals(today, days.last().date)
 
-        assertEquals(1, days.first().sober)
-        assertEquals(0, days.first().drank)
-        assertEquals(0, days[11].sober)
-        assertEquals(1, days[11].drank)
-        assertEquals(2, days.last().sober)
-        assertEquals(1, days.last().drank)
+        assertEquals(1, days.first().yes)
+        assertEquals(0, days.first().no)
+        assertEquals(0, days[11].yes)
+        assertEquals(1, days[11].no)
+        assertEquals(2, days.last().yes)
+        assertEquals(1, days.last().no)
         assertEquals(3, days.last().total)
-        // The answer from 14 days ago is outside the 14-day window.
+        // The entry from 14 days ago is outside the 14-day window.
         assertEquals(5, days.sumOf { it.total })
     }
 }

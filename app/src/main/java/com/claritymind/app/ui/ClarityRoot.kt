@@ -1,7 +1,9 @@
 package com.claritymind.app.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -9,6 +11,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,25 +43,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.claritymind.app.MainViewModel
+import com.claritymind.app.R
 import com.claritymind.app.data.BackupData
+import com.claritymind.app.data.BackupError
 import com.claritymind.app.data.BackupFile
 import com.claritymind.app.data.BackupFormatException
-import com.claritymind.app.util.answersCount
 import com.claritymind.app.util.backupDateText
+import com.claritymind.app.util.checkInsCount
+import com.claritymind.app.util.habitsCount
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-enum class Tab(val label: String, val icon: ImageVector) {
-    TODAY("Сегодня", Icons.Rounded.Home),
-    HISTORY("История", Icons.Rounded.DateRange),
-    SETTINGS("Настройки", Icons.Rounded.Settings),
+enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
+    TODAY(R.string.tab_today, Icons.Rounded.Home),
+    HISTORY(R.string.tab_history, Icons.Rounded.DateRange),
+    SETTINGS(R.string.tab_settings, Icons.Rounded.Settings),
 }
 
 @Composable
 fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
     val context = LocalContext.current
+    val activity = context.findActivity()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -86,7 +94,6 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
-        // Whether granted or not, refresh() picks up the current permission state.
         viewModel.refresh()
     }
 
@@ -99,9 +106,16 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                 val result = viewModel.exportBackup(uri)
                 backupBusy = false
                 result.fold(
-                    onSuccess = { count -> showMessage("Резервная копия сохранена: ${answersCount(count)}") },
+                    onSuccess = { count ->
+                        showMessage(
+                            context.getString(
+                                R.string.backup_exported,
+                                checkInsCount(context, count),
+                            ),
+                        )
+                    },
                     onFailure = {
-                        showMessage("Не удалось сохранить файл. Проверь доступ к выбранному месту.")
+                        showMessage(context.getString(R.string.backup_export_failed))
                     },
                 )
             }
@@ -120,10 +134,7 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                     onSuccess = { pendingImport = it },
                     onFailure = { error ->
                         showMessage(
-                            when (error) {
-                                is BackupFormatException -> error.message ?: "Файл не подходит для импорта."
-                                else -> "Не удалось прочитать выбранный файл."
-                            },
+                            message = backupErrorMessage(context, error),
                             duration = SnackbarDuration.Long,
                         )
                     },
@@ -160,7 +171,6 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                 current = tab,
                 onSelect = { next ->
                     if (next != tab) {
-                        // Do not carry a snackbar from one tab over to another.
                         snackbarHostState.currentSnackbarData?.dismiss()
                         tab = next
                     }
@@ -176,14 +186,24 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
             Tab.TODAY -> TodayScreen(
                 state = state,
                 modifier = screenModifier,
-                onAnswer = { sober ->
-                    viewModel.recordAnswer(sober)
-                    showMessage(if (sober) "Записано: трезв" else "Записано: выпил")
+                onAnswer = { habitId, yes ->
+                    viewModel.recordAnswer(habitId, yes)
+                    showMessage(
+                        context.getString(
+                            if (yes) R.string.answer_recorded_yes else R.string.answer_recorded_no,
+                        ),
+                    )
+                },
+                onAddHabit = { name, question -> viewModel.addHabit(name, question) },
+                onUpdateHabit = { id, name, question -> viewModel.updateHabit(id, name, question) },
+                onDeleteHabit = { id ->
+                    if (viewModel.deleteHabit(id)) {
+                        showMessage(context.getString(R.string.habit_deleted))
+                    }
                 },
                 onRequestPermission = requestPermission,
                 onOpenNotificationSettings = openNotificationSettings,
                 onOpenSettings = { tab = Tab.SETTINGS },
-                onOpenHistory = { tab = Tab.HISTORY },
             )
 
             Tab.HISTORY -> HistoryScreen(
@@ -191,13 +211,14 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                 modifier = screenModifier,
                 onFilterChange = viewModel::setFilter,
                 onDelete = { id ->
-                    viewModel.deleteAnswer(id)
-                    showMessage(
-                        message = "Ответ удалён",
-                        actionLabel = "Отменить",
-                        duration = SnackbarDuration.Long,
-                        onAction = { viewModel.undoDelete() },
-                    )
+                    if (viewModel.deleteCheckIn(id)) {
+                        showMessage(
+                            message = context.getString(R.string.checkin_deleted),
+                            actionLabel = context.getString(R.string.action_undo),
+                            duration = SnackbarDuration.Long,
+                            onAction = { viewModel.undoDelete() },
+                        )
+                    }
                 },
             )
 
@@ -212,9 +233,15 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                 onWindowChange = viewModel::setWindow,
                 onShowStatusChange = viewModel::setShowStatus,
                 onThemeChange = viewModel::setThemeMode,
+                onLanguageChange = { language ->
+                    if (language != state.settings.language) {
+                        viewModel.setLanguage(language)
+                        activity?.recreate()
+                    }
+                },
                 onClearHistory = {
                     viewModel.clearHistory()
-                    showMessage("История очищена")
+                    showMessage(context.getString(R.string.history_cleared))
                 },
                 onRequestPermission = requestPermission,
                 onOpenNotificationSettings = openNotificationSettings,
@@ -230,20 +257,27 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
     }
 
     pendingImport?.let { backup ->
-        val sober = backup.answers.count { it.sober }
-        val drank = backup.answers.size - sober
         AlertDialog(
             onDismissRequest = { pendingImport = null },
-            title = { Text("Импортировать резервную копию?") },
+            title = { Text(stringResource(R.string.backup_import_title)) },
             text = {
                 Column {
-                    Text("В файле: ${answersCount(backup.answers.size)} (трезв — $sober, выпил — $drank).")
                     Text(
-                        text = "Копия создана: ${backupDateText(backup.exportedAt)}.",
+                        stringResource(
+                            R.string.backup_import_summary,
+                            habitsCount(context, backup.habits.size),
+                            checkInsCount(context, backup.checkIns.size),
+                        ),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.backup_created_at,
+                            backupDateText(context, backup.exportedAt),
+                        ),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Text(
-                        text = "Текущие история и настройки будут заменены. После подтверждения отменить импорт нельзя.",
+                        text = stringResource(R.string.backup_import_warning),
                         modifier = Modifier.padding(top = 12.dp),
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -253,19 +287,24 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                 TextButton(
                     onClick = {
                         pendingImport = null
+                        val languageChanged = backup.settings.language != state.settings.language
                         if (viewModel.restoreBackup(backup)) {
-                            showMessage("Импортировано: ${answersCount(backup.answers.size)}")
+                            if (languageChanged) {
+                                activity?.recreate()
+                            } else {
+                                showMessage(context.getString(R.string.backup_imported))
+                            }
                         } else {
-                            showMessage("Не удалось сохранить импортированные данные.")
+                            showMessage(context.getString(R.string.backup_import_failed))
                         }
                     },
                 ) {
-                    Text("Импортировать")
+                    Text(stringResource(R.string.backup_import_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingImport = null }) {
-                    Text("Отмена")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -294,11 +333,12 @@ private fun ClarityBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
             tonalElevation = 0.dp,
         ) {
             Tab.entries.forEach { tab ->
+                val label = stringResource(tab.labelRes)
                 NavigationBarItem(
                     selected = current == tab,
                     onClick = { onSelect(tab) },
-                    icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
-                    label = { Text(tab.label) },
+                    icon = { Icon(imageVector = tab.icon, contentDescription = label) },
+                    label = { Text(label) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -310,6 +350,28 @@ private fun ClarityBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
             }
         }
     }
+}
+
+private fun backupErrorMessage(context: Context, error: Throwable): String =
+    when (error) {
+        is BackupFormatException -> context.getString(
+            when (error.error) {
+                BackupError.EMPTY -> R.string.backup_error_empty
+                BackupError.INVALID_JSON -> R.string.backup_error_invalid_json
+                BackupError.NOT_BACKUP -> R.string.backup_error_not_backup
+                BackupError.LEGACY_VERSION -> R.string.backup_error_legacy_version
+                BackupError.UNSUPPORTED_VERSION -> R.string.backup_error_version
+                BackupError.INVALID_DATA -> R.string.backup_error_invalid_data
+                BackupError.TOO_LARGE -> R.string.backup_error_too_large
+            },
+        )
+        else -> context.getString(R.string.backup_read_failed)
+    }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun openAppNotificationSettings(context: Context) {
@@ -329,7 +391,7 @@ private fun openAppNotificationSettings(context: Context) {
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (_: Exception) {
-            // Nothing else we can do; the system settings screen is unavailable.
+            // System settings are unavailable.
         }
     }
 }
@@ -344,6 +406,6 @@ private fun openAppDetailsSettings(context: Context) {
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     } catch (_: Exception) {
-        // System settings are unavailable; the hints in the dialog/card still explain what to do.
+        // System settings are unavailable.
     }
 }

@@ -2,18 +2,31 @@ package com.claritymind.app.data
 
 import com.claritymind.app.domain.ReminderConfig
 import com.claritymind.app.domain.ReminderMode
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupCodecTest {
+    private val sleep = Habit(
+        id = "sleep",
+        name = "Sleep control",
+        question = "Did you sleep 8 hours today?",
+        createdAt = 1_796_000_000_000L,
+    )
+    private val walk = Habit(
+        id = "walk",
+        name = "Daily walk",
+        question = "Did you walk today?",
+        createdAt = 1_796_000_100_000L,
+    )
     private val sample = BackupData(
         exportedAt = 1_797_000_000_000L,
-        answers = listOf(
-            Answer(id = "later", timestamp = 1_796_999_000_000L, sober = true),
-            Answer(id = "earlier", timestamp = 1_796_000_000_000L, sober = false),
+        habits = listOf(sleep, walk),
+        checkIns = listOf(
+            CheckIn(id = "later", habitId = "sleep", timestamp = 1_796_999_000_000L, yes = true),
+            CheckIn(id = "earlier", habitId = "walk", timestamp = 1_796_000_000_000L, yes = false),
         ),
         settings = AppSettings(
             reminders = ReminderConfig(
@@ -27,216 +40,249 @@ class BackupCodecTest {
             ),
             themeMode = ThemeMode.DARK,
             showStatusNotification = false,
+            language = AppLanguage.ENGLISH,
         ),
     )
 
     private fun encoded(): JSONObject = JSONObject(BackupCodec.encode(sample))
 
-    private fun assertInvalid(text: String, expectedMessagePart: String) {
+    private fun mutated(block: (JSONObject) -> Unit): String {
+        val root = encoded()
+        block(root)
+        return root.toString()
+    }
+
+    private fun assertError(expected: BackupError, text: String) {
         val error = assertThrows(BackupFormatException::class.java) {
             BackupCodec.decode(text)
         }
-        assertTrue(
-            "Ожидалось сообщение с «$expectedMessagePart», получено: ${error.message}",
-            error.message.orEmpty().contains(expectedMessagePart),
-        )
+        assertEquals(expected, error.error)
     }
 
     @Test
-    fun `round trip keeps answers exported time and all settings`() {
-        val restored = BackupCodec.decode(BackupCodec.encode(sample))
-        assertEquals(sample, restored)
+    fun `round trip keeps habits, check-ins, export time and settings`() {
+        assertEquals(sample, BackupCodec.decode(BackupCodec.encode(sample)))
     }
 
     @Test
-    fun `empty history and default settings round trip`() {
+    fun `empty habit list round trips with default settings`() {
         val empty = BackupData(
             exportedAt = 1_797_000_000_000L,
-            answers = emptyList(),
+            habits = emptyList(),
+            checkIns = emptyList(),
             settings = AppSettings(),
         )
         assertEquals(empty, BackupCodec.decode(BackupCodec.encode(empty)))
     }
 
     @Test
-    fun `encoded backup has documented envelope and values`() {
+    fun `encoded backup uses version two envelope`() {
         val root = encoded()
         assertEquals("clarity-backup", root.getString("format"))
-        assertEquals(1, root.getInt("version"))
+        assertEquals(2, root.getInt("version"))
         assertEquals(sample.exportedAt, root.getLong("exportedAt"))
 
-        val first = root.getJSONArray("answers").getJSONObject(0)
-        assertEquals("later", first.getString("id"))
-        assertEquals(1_796_999_000_000L, first.getLong("timestamp"))
-        assertEquals(true, first.getBoolean("sober"))
+        val habit = root.getJSONArray("habits").getJSONObject(0)
+        assertEquals("sleep", habit.getString("id"))
+        assertEquals("Sleep control", habit.getString("name"))
+        assertEquals("Did you sleep 8 hours today?", habit.getString("question"))
+
+        val checkIn = root.getJSONArray("checkIns").getJSONObject(0)
+        assertEquals("later", checkIn.getString("id"))
+        assertEquals("sleep", checkIn.getString("habitId"))
+        assertEquals(true, checkIn.getBoolean("yes"))
 
         val settings = root.getJSONObject("settings")
         assertEquals("RANDOM", settings.getString("reminderMode"))
         assertEquals("dark", settings.getString("themeMode"))
+        assertEquals("en", settings.getString("language"))
+        assertEquals(false, settings.getBoolean("showStatusNotification"))
         assertEquals(1320, settings.getInt("windowStartMinute"))
         assertEquals(360, settings.getInt("windowEndMinute"))
-        assertEquals(false, settings.getBoolean("showStatusNotification"))
+        assertEquals(false, root.has("answers"))
     }
 
     @Test
-    fun `utf8 bom and surrounding whitespace are accepted`() {
-        val text = "\uFEFF  " + BackupCodec.encode(sample) + "\n\t"
+    fun `utf8 bom, whitespace and unknown fields are accepted`() {
+        val root = encoded()
+        root.put("futureField", "value")
+        root.getJSONArray("habits").getJSONObject(0).put("note", "extra")
+        root.getJSONObject("settings").put("futureSetting", 42)
+        val text = "\uFEFF  " + root.toString() + "\n\t"
         assertEquals(sample, BackupCodec.decode(text))
     }
 
     @Test
-    fun `unknown extra fields are ignored`() {
-        val root = encoded()
-        root.put("futureField", "value")
-        root.getJSONArray("answers").getJSONObject(0).put("note", "extra")
-        root.getJSONObject("settings").put("futureSetting", 42)
-        assertEquals(sample, BackupCodec.decode(root.toString()))
+    fun `empty and malformed json are rejected`() {
+        assertError(BackupError.EMPTY, "   \n")
+        assertError(BackupError.INVALID_JSON, "{not json")
+        assertError(BackupError.INVALID_JSON, "[1, 2, 3]")
+        assertError(BackupError.INVALID_JSON, "null")
     }
 
     @Test
-    fun `empty or malformed json is rejected`() {
-        assertInvalid("   \n", "Файл пустой")
-        assertInvalid("{not json", "не удалось прочитать JSON")
-        assertInvalid("[1, 2, 3]", "не удалось прочитать JSON")
-        assertInvalid("null", "не удалось прочитать JSON")
+    fun `foreign files are rejected`() {
+        assertError(BackupError.NOT_BACKUP, mutated { it.put("format", "something-else") })
+        assertError(BackupError.NOT_BACKUP, JSONObject().toString())
     }
 
     @Test
-    fun `foreign file is rejected`() {
-        val root = encoded().put("format", "something-else")
-        assertInvalid(root.toString(), "не резервная копия Clarity")
-        assertInvalid(JSONObject().toString(), "не резервная копия Clarity")
-    }
-
-    @Test
-    fun `unsupported and malformed versions are rejected`() {
-        assertInvalid(encoded().put("version", 2).toString(), "не поддерживается")
-        assertInvalid(encoded().put("version", "1").toString(), "Повреждено поле «version»")
-        assertInvalid(encoded().put("version", 1.5).toString(), "Повреждено поле «version»")
+    fun `old and unsupported versions are distinguished`() {
+        assertError(BackupError.LEGACY_VERSION, mutated { it.put("version", 1) })
+        assertError(BackupError.UNSUPPORTED_VERSION, mutated { it.put("version", 3) })
+        assertError(BackupError.INVALID_DATA, mutated { it.put("version", "2") })
+        assertError(BackupError.INVALID_DATA, mutated { it.put("version", 2.5) })
     }
 
     @Test
     fun `invalid export time is rejected`() {
-        assertInvalid(encoded().put("exportedAt", 0).toString(), "exportedAt")
-        assertInvalid(encoded().put("exportedAt", -5).toString(), "exportedAt")
-        val missing = encoded()
-        missing.remove("exportedAt")
-        assertInvalid(missing.toString(), "exportedAt")
+        assertError(BackupError.INVALID_DATA, mutated { it.put("exportedAt", 0) })
+        assertError(BackupError.INVALID_DATA, mutated { it.put("exportedAt", -5) })
+        assertError(BackupError.INVALID_DATA, mutated { it.remove("exportedAt") })
     }
 
     @Test
-    fun `answers must be a list of valid records`() {
-        assertInvalid(encoded().put("answers", "nope").toString(), "answers")
-        assertInvalid(encoded().put("answers", listOf("nope")).toString(), "запись ответа №1")
-        val extraInvalid = encoded()
-        extraInvalid.getJSONArray("answers").put("nope")
-        assertInvalid(extraInvalid.toString(), "запись ответа №3")
+    fun `habits must be a valid list with unique ids and non-empty texts`() {
+        assertError(BackupError.INVALID_DATA, mutated { it.put("habits", "nope") })
+        assertError(BackupError.INVALID_DATA, mutated { it.getJSONArray("habits").put("nope") })
+
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("habits").getJSONObject(0).put("name", "  ") },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("habits").getJSONObject(0).remove("question") },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("habits").getJSONObject(0).put("name", "x".repeat(HabitLimits.MAX_NAME_LENGTH + 1)) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("habits").getJSONObject(0).put("createdAt", 0) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("habits").getJSONObject(1).put("id", "sleep") },
+        )
     }
 
     @Test
-    fun `answer must have id timestamp and boolean sober`() {
-        val missingSober = encoded()
-        missingSober.getJSONArray("answers").getJSONObject(0).remove("sober")
-        assertInvalid(missingSober.toString(), "sober")
-
-        val stringSober = encoded()
-        stringSober.getJSONArray("answers").getJSONObject(0).put("sober", "true")
-        assertInvalid(stringSober.toString(), "sober")
-
-        val blankId = encoded()
-        blankId.getJSONArray("answers").getJSONObject(0).put("id", "  ")
-        assertInvalid(blankId.toString(), "идентификатор")
-
-        val zeroTime = encoded()
-        zeroTime.getJSONArray("answers").getJSONObject(0).put("timestamp", 0)
-        assertInvalid(zeroTime.toString(), "timestamp")
-
-        val futureTime = encoded()
-        futureTime.getJSONArray("answers").getJSONObject(0).put("timestamp", 5_000_000_000_000L)
-        assertInvalid(futureTime.toString(), "timestamp")
-
-        val fractionalTime = encoded()
-        fractionalTime.getJSONArray("answers").getJSONObject(0).put("timestamp", 1_796_999_000_000.5)
-        assertInvalid(fractionalTime.toString(), "timestamp")
-    }
-
-    @Test
-    fun `duplicate answer ids are rejected`() {
-        val root = encoded()
-        root.getJSONArray("answers").getJSONObject(1).put("id", "later")
-        assertInvalid(root.toString(), "повторяется идентификатор")
+    fun `check-ins must use boolean yes and reference an existing habit`() {
+        assertError(BackupError.INVALID_DATA, mutated { it.put("checkIns", "nope") })
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("checkIns").getJSONObject(0).put("yes", "true") },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("checkIns").getJSONObject(0).remove("yes") },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("checkIns").getJSONObject(0).put("habitId", "missing") },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("checkIns").getJSONObject(0).put("timestamp", 0) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONArray("checkIns").getJSONObject(0).put("id", "earlier") },
+        )
     }
 
     @Test
     fun `settings must be present and strictly typed`() {
-        val missing = encoded()
-        missing.remove("settings")
-        assertInvalid(missing.toString(), "settings")
-        assertInvalid(encoded().put("settings", "nope").toString(), "settings")
-
-        val bool = encoded()
-        bool.getJSONObject("settings").put("remindersEnabled", 1)
-        assertInvalid(bool.toString(), "remindersEnabled")
-
-        val mode = encoded()
-        mode.getJSONObject("settings").put("reminderMode", "SOMETIMES")
-        assertInvalid(mode.toString(), "reminderMode")
+        assertError(BackupError.INVALID_DATA, mutated { it.remove("settings") })
+        assertError(BackupError.INVALID_DATA, mutated { it.put("settings", "nope") })
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("remindersEnabled", 1) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("reminderMode", "SOMETIMES") },
+        )
     }
 
     @Test
     fun `schedule values outside supported choices are rejected`() {
-        val badInterval = encoded()
-        badInterval.getJSONObject("settings").put("intervalMinutes", 45)
-        assertInvalid(badInterval.toString(), "intervalMinutes")
-
-        val badMin = encoded()
-        badMin.getJSONObject("settings").put("randomMinMinutes", 50)
-        assertInvalid(badMin.toString(), "randomMinMinutes")
-
-        val badMax = encoded()
-        badMax.getJSONObject("settings").put("randomMaxMinutes", 100)
-        assertInvalid(badMax.toString(), "randomMaxMinutes")
-
-        val equalRange = encoded()
-        equalRange.getJSONObject("settings")
-            .put("randomMinMinutes", 120)
-            .put("randomMaxMinutes", 120)
-        assertInvalid(equalRange.toString(), "минимум должен быть меньше максимума")
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("intervalMinutes", 45) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("randomMinMinutes", 50) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("randomMaxMinutes", 100) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated {
+                it.getJSONObject("settings")
+                    .put("randomMinMinutes", 120)
+                    .put("randomMaxMinutes", 120)
+            },
+        )
     }
 
     @Test
-    fun `window theme and status settings are validated`() {
-        val badWindowStart = encoded()
-        badWindowStart.getJSONObject("settings").put("windowStartMinute", -1)
-        assertInvalid(badWindowStart.toString(), "активных часов")
-
-        val badWindowEnd = encoded()
-        badWindowEnd.getJSONObject("settings").put("windowEndMinute", 1440)
-        assertInvalid(badWindowEnd.toString(), "активных часов")
-
-        val badTheme = encoded()
-        badTheme.getJSONObject("settings").put("themeMode", "neon")
-        assertInvalid(badTheme.toString(), "themeMode")
-
-        val badStatus = encoded()
-        badStatus.getJSONObject("settings").put("showStatusNotification", "yes")
-        assertInvalid(badStatus.toString(), "showStatusNotification")
+    fun `window, theme, language and status settings are validated`() {
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("windowStartMinute", -1) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("windowEndMinute", 1440) },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("themeMode", "neon") },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("language", "de") },
+        )
+        assertError(
+            BackupError.INVALID_DATA,
+            mutated { it.getJSONObject("settings").put("showStatusNotification", "yes") },
+        )
     }
 
     @Test
-    fun `all documented fixed intervals and themes decode`() {
+    fun `all fixed intervals, themes and languages decode`() {
         val root = encoded()
         val settings = root.getJSONObject("settings")
         for (interval in listOf(15, 30, 60, 120, 180)) {
             settings.put("intervalMinutes", interval)
+            settings.put("windowStartMinute", 0)
+            settings.put("windowEndMinute", 0)
             for (theme in ThemeMode.entries) {
                 settings.put("themeMode", theme.key)
-                settings.put("windowStartMinute", 0)
-                settings.put("windowEndMinute", 0)
-                val decoded = BackupCodec.decode(root.toString())
-                assertEquals(interval, decoded.settings.reminders.intervalMinutes)
-                assertEquals(theme, decoded.settings.themeMode)
+                for (language in AppLanguage.entries) {
+                    settings.put("language", language.tag)
+                    val decoded = BackupCodec.decode(root.toString())
+                    assertEquals(interval, decoded.settings.reminders.intervalMinutes)
+                    assertEquals(theme, decoded.settings.themeMode)
+                    assertEquals(language, decoded.settings.language)
+                }
             }
         }
+    }
+
+    @Test
+    fun `empty arrays are valid even with no habits`() {
+        val root = encoded()
+        root.put("habits", JSONArray())
+        root.put("checkIns", JSONArray())
+        val decoded = BackupCodec.decode(root.toString())
+        assertEquals(emptyList<Habit>(), decoded.habits)
+        assertEquals(emptyList<CheckIn>(), decoded.checkIns)
     }
 }

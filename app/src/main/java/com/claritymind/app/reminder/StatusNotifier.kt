@@ -7,26 +7,31 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.claritymind.app.MainActivity
 import com.claritymind.app.R
-import com.claritymind.app.data.AnswerStore
 import com.claritymind.app.data.SettingsStore
+import com.claritymind.app.data.TrackerStore
+import com.claritymind.app.domain.HabitRotation
 import com.claritymind.app.domain.Stats
+import com.claritymind.app.util.capitalizeFirst
+import com.claritymind.app.util.localizedContext
 import com.claritymind.app.util.nextTriggerText
 import com.claritymind.app.util.relativeDateTime
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Persistent silent notification with the app's current activity: the next question,
- * today's answers and the last answer. It exists only while reminders are enabled,
- * notifications are allowed and the user has not switched it off in Settings.
+ * Silent ongoing notification with the next habit question, reminder time and today's summary.
+ * It exists only while reminders are enabled, habits exist and the user keeps the toggle on.
  */
 object StatusNotifier {
     private const val REQUEST_CODE = 4
 
     fun update(context: Context) {
         val app = context.applicationContext
+        val ui = app.localizedContext()
         val settings = SettingsStore(app).read()
-        if (!settings.reminders.enabled || !settings.showStatusNotification) {
+        val store = TrackerStore.get(app)
+        val habits = store.habits()
+        if (!settings.reminders.enabled || !settings.showStatusNotification || habits.isEmpty()) {
             cancel(app)
             return
         }
@@ -34,31 +39,49 @@ object StatusNotifier {
             cancel(app)
             return
         }
-        NotificationHelper.createChannel(app)
+        NotificationHelper.createChannel(ui)
 
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val prefs = app.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
         val nextAt = prefs.getLong(SettingsStore.KEY_NEXT_TRIGGER, -1L).takeIf { it > 0L }
-        val nextText = nextAt?.let { nextTriggerText(it, today, zone) } ?: "скоро"
-
-        val answers = AnswerStore.get(app).all()
-        val stats = Stats.overall(answers, today, zone)
-        val nextLine = app.getString(R.string.status_next, nextText)
-        val todayLine = if (stats.todaySober + stats.todayDrank > 0) {
-            app.getString(R.string.status_today, stats.todaySober, stats.todayDrank)
+        val locale = ui.resources.configuration.locales[0]
+        val timeText = nextAt?.let {
+            capitalizeFirst(nextTriggerText(ui, it, today, zone), locale)
+        } ?: ui.getString(R.string.status_no_reminder)
+        val timeLine = if (nextAt != null) {
+            ui.getString(R.string.status_reminder_time, timeText)
         } else {
-            app.getString(R.string.status_no_answers_today)
+            timeText
         }
-        val last = answers.firstOrNull()
-        val lastLine = last?.let { answer ->
-            app.getString(
-                R.string.status_last,
-                relativeDateTime(answer.timestamp, today, zone).replaceFirstChar { it.lowercase() },
-                app.getString(if (answer.sober) R.string.answer_sober else R.string.answer_drank),
-            )
+
+        val lastPrompted = prefs.getString(SettingsStore.KEY_LAST_PROMPTED_HABIT, null)
+        val nextHabit = HabitRotation.next(habits, lastPrompted)
+        val nextLine = nextHabit?.let { ui.getString(R.string.status_next_question, it.question) }
+            ?: ui.getString(R.string.status_title)
+
+        val checkIns = store.checkIns()
+        val stats = Stats.overall(checkIns, today, zone)
+        val todayLine = if (stats.todayYes + stats.todayNo > 0) {
+            ui.getString(R.string.status_today, stats.todayYes, stats.todayNo)
+        } else {
+            ui.getString(R.string.status_no_check_ins_today)
         }
-        val bigText = listOfNotNull(nextLine, todayLine, lastLine).joinToString("\n")
+        val last = checkIns.firstOrNull()
+        val lastLine = last?.let { entry ->
+            val habitName = habits.firstOrNull { it.id == entry.habitId }?.name
+            if (habitName == null) {
+                null
+            } else {
+                ui.getString(
+                    R.string.status_last,
+                    habitName,
+                    relativeDateTime(ui, entry.timestamp, today, zone),
+                    ui.getString(if (entry.yes) R.string.state_yes else R.string.state_no),
+                )
+            }
+        }
+        val bigText = listOfNotNull(nextLine, timeLine, todayLine, lastLine).joinToString("\n")
 
         val contentIntent = PendingIntent.getActivity(
             app,
@@ -74,7 +97,7 @@ object StatusNotifier {
         val notification = NotificationCompat.Builder(app, NotificationHelper.STATUS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_clarity)
             .setColor(0xFF0F766E.toInt())
-            .setContentTitle(app.getString(R.string.status_title))
+            .setContentTitle(ui.getString(R.string.status_title))
             .setContentText(nextLine)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setPriority(NotificationCompat.PRIORITY_LOW)

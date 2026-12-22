@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import com.claritymind.app.data.SettingsStore
+import com.claritymind.app.data.TrackerStore
 import com.claritymind.app.domain.ReminderMath
 import kotlin.random.Random
 
@@ -22,7 +23,7 @@ object ReminderScheduler {
     fun scheduleFresh(context: Context) {
         val app = context.applicationContext
         val config = SettingsStore(app).read().reminders
-        if (!config.enabled) {
+        if (!config.enabled || TrackerStore.get(app).habits().isEmpty()) {
             cancel(app)
             return
         }
@@ -44,7 +45,7 @@ object ReminderScheduler {
     fun ensureScheduled(context: Context) {
         val app = context.applicationContext
         val config = SettingsStore(app).read().reminders
-        if (!config.enabled) {
+        if (!config.enabled || TrackerStore.get(app).habits().isEmpty()) {
             cancel(app)
             return
         }
@@ -62,7 +63,7 @@ object ReminderScheduler {
     fun onReminderFired(context: Context, scheduledAt: Long) {
         val app = context.applicationContext
         val config = SettingsStore(app).read().reminders
-        if (!config.enabled) {
+        if (!config.enabled || TrackerStore.get(app).habits().isEmpty()) {
             cancel(app)
             return
         }

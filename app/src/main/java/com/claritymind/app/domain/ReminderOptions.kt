@@ -12,14 +12,4 @@ object ReminderOptions {
 
     fun fixedOrDefault(value: Int): Int = if (value in FIXED) value else DEFAULT_FIXED
 
-    fun label(minutes: Int): String {
-        if (minutes < 60) return "$minutes мин"
-        val hours = minutes / 60
-        val rest = minutes % 60
-        return when (rest) {
-            0 -> "$hours ч"
-            30 -> "$hours,5 ч"
-            else -> "$hours ч $rest мин"
-        }
-    }
 }
