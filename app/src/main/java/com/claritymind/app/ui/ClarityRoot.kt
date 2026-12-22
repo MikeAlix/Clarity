@@ -194,8 +194,12 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                         ),
                     )
                 },
-                onAddHabit = { name, question -> viewModel.addHabit(name, question) },
-                onUpdateHabit = { id, name, question -> viewModel.updateHabit(id, name, question) },
+                onAddHabit = { name, question, schedule ->
+                    viewModel.addHabit(name, question, schedule)
+                },
+                onUpdateHabit = { id, name, question, schedule ->
+                    viewModel.updateHabit(id, name, question, schedule)
+                },
                 onDeleteHabit = { id ->
                     if (viewModel.deleteHabit(id)) {
                         showMessage(context.getString(R.string.habit_deleted))
@@ -203,7 +207,6 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                 },
                 onRequestPermission = requestPermission,
                 onOpenNotificationSettings = openNotificationSettings,
-                onOpenSettings = { tab = Tab.SETTINGS },
             )
 
             Tab.HISTORY -> HistoryScreen(
@@ -225,12 +228,6 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
             Tab.SETTINGS -> SettingsScreen(
                 state = state,
                 modifier = screenModifier,
-                onToggleReminders = viewModel::setRemindersEnabled,
-                onModeChange = viewModel::setMode,
-                onFixedIntervalChange = viewModel::setFixedInterval,
-                onRandomMinChange = viewModel::setRandomMin,
-                onRandomMaxChange = viewModel::setRandomMax,
-                onWindowChange = viewModel::setWindow,
                 onShowStatusChange = viewModel::setShowStatus,
                 onThemeChange = viewModel::setThemeMode,
                 onLanguageChange = { language ->
@@ -246,7 +243,6 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
                 onRequestPermission = requestPermission,
                 onOpenNotificationSettings = openNotificationSettings,
                 onOpenAppSettings = openAppSettings,
-                onSendTest = { viewModel.sendCheckInNow() },
                 backupBusy = backupBusy,
                 onExportBackup = {
                     exportBackupLauncher.launch("clarity-backup-${LocalDate.now()}.json")

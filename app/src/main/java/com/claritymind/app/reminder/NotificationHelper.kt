@@ -6,18 +6,18 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.claritymind.app.MainActivity
 import com.claritymind.app.R
 import com.claritymind.app.data.Habit
-import com.claritymind.app.data.SettingsStore
 import com.claritymind.app.domain.ReminderMode
 import com.claritymind.app.util.localizedContext
 
 object NotificationHelper {
     const val CHANNEL_ID = "checkins"
-    const val NOTIFICATION_ID = 4101
+    private const val LEGACY_QUESTION_NOTIFICATION_ID = 4101
     const val STATUS_CHANNEL_ID = "status"
     const val STATUS_NOTIFICATION_ID = 4100
 
@@ -81,9 +81,10 @@ object NotificationHelper {
         val yesIntent = answerIntent(app, ACTION_ANSWER_YES, requestCode = 2, habitId = habit.id)
         val noIntent = answerIntent(app, ACTION_ANSWER_NO, requestCode = 3, habitId = habit.id)
 
-        val config = SettingsStore(app).read().reminders
+        val config = habit.schedule
         // An unanswered question should not hang in the tray longer than one full cycle.
         val timeoutMinutes = when (config.mode) {
+            ReminderMode.DAILY -> 24 * 60
             ReminderMode.FIXED -> config.intervalMinutes
             ReminderMode.RANDOM -> config.maxIntervalMinutes
         }.coerceAtLeast(1)
@@ -106,15 +107,20 @@ object NotificationHelper {
             .build()
 
         return try {
-            NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, notification)
+            NotificationManagerCompat.from(app).notify(notificationId(habit.id), notification)
             true
         } catch (_: SecurityException) {
             false
         }
     }
 
-    fun cancel(context: Context) {
-        NotificationManagerCompat.from(context.applicationContext).cancel(NOTIFICATION_ID)
+    fun cancel(context: Context, habitId: String) {
+        NotificationManagerCompat.from(context.applicationContext).cancel(notificationId(habitId))
+    }
+
+    /** Clears a single question notification left by Clarity 2.0 or older. */
+    fun cancelLegacy(context: Context) {
+        NotificationManagerCompat.from(context.applicationContext).cancel(LEGACY_QUESTION_NOTIFICATION_ID)
     }
 
     /** Tells a visible UI that habits, check-ins or the schedule have changed. */
@@ -134,7 +140,11 @@ object NotificationHelper {
             requestCode,
             Intent(context, AnswerReceiver::class.java)
                 .setAction(action)
+                .setData(Uri.parse("clarity://answer/$habitId/$requestCode"))
                 .putExtra(EXTRA_HABIT_ID, habitId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+
+    private fun notificationId(habitId: String): Int =
+        1_000_000 + (habitId.hashCode() and 0x3fffffff)
 }

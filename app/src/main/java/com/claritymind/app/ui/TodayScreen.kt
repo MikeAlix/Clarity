@@ -52,10 +52,13 @@ import com.claritymind.app.R
 import com.claritymind.app.data.Habit
 import com.claritymind.app.data.HabitLimits
 import com.claritymind.app.domain.HabitStats
+import com.claritymind.app.domain.ReminderConfig
+import com.claritymind.app.domain.ReminderMode
 import com.claritymind.app.domain.Stats
 import com.claritymind.app.util.capitalizeFirst
 import com.claritymind.app.util.formatFullDate
 import com.claritymind.app.util.nextTriggerText
+import com.claritymind.app.util.scheduleSummary
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -65,18 +68,16 @@ fun TodayScreen(
     state: MainViewModel.UiState,
     modifier: Modifier = Modifier,
     onAnswer: (String, Boolean) -> Unit,
-    onAddHabit: (String, String) -> Boolean,
-    onUpdateHabit: (String, String, String) -> Boolean,
+    onAddHabit: (String, String, ReminderConfig) -> Boolean,
+    onUpdateHabit: (String, String, String, ReminderConfig) -> Boolean,
     onDeleteHabit: (String) -> Unit,
     onRequestPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = context.resources.configuration.locales[0]
     val zone = remember { ZoneId.systemDefault() }
     val today = LocalDate.now(zone)
-    val config = state.settings.reminders
     val hour = LocalTime.now(zone).hour
     val greeting = stringResource(
         when (hour) {
@@ -137,31 +138,6 @@ fun TodayScreen(
             }
         }
 
-        if (config.enabled && state.habits.isNotEmpty()) {
-            item(key = "reminder") {
-                ClarityCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)) {
-                    Text(
-                        text = stringResource(
-                            R.string.next_reminder,
-                            capitalizeFirst(nextTriggerText(context, state.nextTriggerAt, today, zone), locale),
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.reminders_rotate_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-        } else if (!config.enabled && state.habits.isNotEmpty()) {
-            item(key = "reminders-off") {
-                RemindersOffCard(onOpenSettings = onOpenSettings)
-            }
-        }
-
         item(key = "habits-header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -201,24 +177,26 @@ fun TodayScreen(
                     state.checkIns.filter { it.habitId == habit.id }
                 }
                 val stats = remember(entries, today) { Stats.overall(entries, today, zone) }
+                val nextAt = state.nextTriggers[habit.id]
+                val nextText = if (habit.schedule.enabled && nextAt != null) {
+                    stringResource(
+                        R.string.schedule_next,
+                        capitalizeFirst(nextTriggerText(context, nextAt, today, zone), locale),
+                    )
+                } else {
+                    null
+                }
                 HabitCard(
                     habit = habit,
                     stats = stats,
+                    scheduleText = scheduleSummary(context, habit.schedule),
+                    nextText = nextText,
                     onAnswer = { yes -> onAnswer(habit.id, yes) },
                     onEdit = {
                         editingId = habit.id
                         showEditor = true
                     },
                     onDelete = { deletingId = habit.id },
-                )
-            }
-            item(key = "rotation-hint") {
-                Text(
-                    text = stringResource(R.string.reminders_rotate_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -228,11 +206,11 @@ fun TodayScreen(
         HabitEditorDialog(
             habit = editingHabit,
             onDismiss = { showEditor = false },
-            onSave = { name, question ->
+            onSave = { name, question, schedule ->
                 val saved = if (editingHabit == null) {
-                    onAddHabit(name, question)
+                    onAddHabit(name, question, schedule)
                 } else {
-                    onUpdateHabit(editingHabit.id, name, question)
+                    onUpdateHabit(editingHabit.id, name, question, schedule)
                 }
                 if (saved) showEditor = false
                 saved
@@ -291,6 +269,8 @@ private fun HabitsEmptyCard(onAdd: () -> Unit) {
 private fun HabitCard(
     habit: Habit,
     stats: HabitStats,
+    scheduleText: String,
+    nextText: String?,
     onAnswer: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -326,6 +306,24 @@ private fun HabitCard(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(top = 2.dp),
         )
+        Text(
+            text = scheduleText,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (habit.schedule.enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        if (nextText != null) {
+            Text(
+                text = nextText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
         Text(
             text = if (stats.last7Total > 0) {
                 stringResource(R.string.last7_yes, stats.last7Percent ?: 0)
@@ -363,59 +361,23 @@ private fun HabitCard(
 }
 
 @Composable
-private fun RemindersOffCard(onOpenSettings: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Notifications,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.reminders_off_card_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.reminders_off_card_text),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            TextButton(
-                onClick = onOpenSettings,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) {
-                Text(stringResource(R.string.action_turn_on))
-            }
-        }
-    }
-}
-
-@Composable
 private fun HabitEditorDialog(
     habit: Habit?,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Boolean,
+    onSave: (String, String, ReminderConfig) -> Boolean,
 ) {
     var name by rememberSaveable(habit?.id) { mutableStateOf(habit?.name.orEmpty()) }
     var question by rememberSaveable(habit?.id) { mutableStateOf(habit?.question.orEmpty()) }
     var submitted by rememberSaveable(habit?.id) { mutableStateOf(false) }
     var saveFailed by rememberSaveable(habit?.id) { mutableStateOf(false) }
+    var schedule by rememberSaveable(habit?.id, stateSaver = ReminderConfigSaver) {
+        mutableStateOf(
+            habit?.schedule ?: ReminderConfig(
+                mode = ReminderMode.DAILY,
+                dailyMinute = 9 * 60,
+            ),
+        )
+    }
     val nameError = submitted && name.isBlank()
     val questionError = submitted && question.isBlank()
 
@@ -466,6 +428,14 @@ private fun HabitEditorDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                Spacer(Modifier.height(12.dp))
+                HabitScheduleEditor(
+                    schedule = schedule,
+                    onScheduleChange = {
+                        schedule = it
+                        saveFailed = false
+                    },
+                )
                 if (saveFailed) {
                     Text(
                         text = stringResource(R.string.habit_save_failed),
@@ -481,7 +451,7 @@ private fun HabitEditorDialog(
                 onClick = {
                     submitted = true
                     if (name.isNotBlank() && question.isNotBlank()) {
-                        saveFailed = !onSave(name.trim(), question.trim())
+                        saveFailed = !onSave(name.trim(), question.trim(), schedule)
                     }
                 },
             ) {

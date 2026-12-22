@@ -6,7 +6,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.random.Random
 
-enum class ReminderMode { FIXED, RANDOM }
+enum class ReminderMode { DAILY, FIXED, RANDOM }
 
 data class ReminderConfig(
     val enabled: Boolean = true,
@@ -16,6 +16,7 @@ data class ReminderConfig(
     val maxIntervalMinutes: Int = 120,
     val windowStartMinute: Int = 8 * 60,
     val windowEndMinute: Int = 23 * 60,
+    val dailyMinute: Int = 9 * 60,
 )
 
 /**
@@ -64,6 +65,20 @@ object ReminderMath {
         return windowStart.toInstant().toEpochMilli()
     }
 
+    /** Next occurrence of a daily reminder strictly after [nowMillis]. */
+    fun nextDailyTrigger(
+        nowMillis: Long,
+        dailyMinute: Int,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Long {
+        val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
+        val normalized = ((dailyMinute % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+        val time = LocalTime.of(normalized / 60, normalized % 60)
+        var candidate = ZonedDateTime.of(now.toLocalDate(), time, zone)
+        if (!candidate.isAfter(now)) candidate = candidate.plusDays(1)
+        return candidate.toInstant().toEpochMilli()
+    }
+
     /**
      * Reschedules relative to the moment the previous alarm was supposed to fire, so the rhythm
      * does not drift. If the alarm was delayed by more than the new interval, counts from now.
@@ -87,6 +102,7 @@ object ReminderMath {
     /** Draws the delay for the next reminder: fixed interval or a random value in [min, max]. */
     fun drawDelayMinutes(config: ReminderConfig, random: Random): Int =
         when (config.mode) {
+            ReminderMode.DAILY -> 24 * 60
             ReminderMode.FIXED -> config.intervalMinutes.coerceAtLeast(MIN_INTERVAL_MINUTES)
             ReminderMode.RANDOM -> {
                 val low = config.minIntervalMinutes.coerceAtLeast(MIN_INTERVAL_MINUTES)

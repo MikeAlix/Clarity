@@ -9,7 +9,6 @@ import com.claritymind.app.MainActivity
 import com.claritymind.app.R
 import com.claritymind.app.data.SettingsStore
 import com.claritymind.app.data.TrackerStore
-import com.claritymind.app.domain.HabitRotation
 import com.claritymind.app.domain.Stats
 import com.claritymind.app.util.capitalizeFirst
 import com.claritymind.app.util.localizedContext
@@ -31,7 +30,7 @@ object StatusNotifier {
         val settings = SettingsStore(app).read()
         val store = TrackerStore.get(app)
         val habits = store.habits()
-        if (!settings.reminders.enabled || !settings.showStatusNotification || habits.isEmpty()) {
+        if (!settings.showStatusNotification || habits.isEmpty()) {
             cancel(app)
             return
         }
@@ -43,22 +42,18 @@ object StatusNotifier {
 
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        val prefs = app.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
-        val nextAt = prefs.getLong(SettingsStore.KEY_NEXT_TRIGGER, -1L).takeIf { it > 0L }
-        val locale = ui.resources.configuration.locales[0]
-        val timeText = nextAt?.let {
-            capitalizeFirst(nextTriggerText(ui, it, today, zone), locale)
-        } ?: ui.getString(R.string.status_no_reminder)
-        val timeLine = if (nextAt != null) {
-            ui.getString(R.string.status_reminder_time, timeText)
-        } else {
-            timeText
+        val upcoming = ReminderScheduler.upcoming(app) ?: run {
+            cancel(app)
+            return
         }
-
-        val lastPrompted = prefs.getString(SettingsStore.KEY_LAST_PROMPTED_HABIT, null)
-        val nextHabit = HabitRotation.next(habits, lastPrompted)
-        val nextLine = nextHabit?.let { ui.getString(R.string.status_next_question, it.question) }
-            ?: ui.getString(R.string.status_title)
+        val nextHabit = upcoming.first
+        val nextAt = upcoming.second
+        val locale = ui.resources.configuration.locales[0]
+        val timeText = nextAt.let {
+            capitalizeFirst(nextTriggerText(ui, it, today, zone), locale)
+        }
+        val timeLine = ui.getString(R.string.status_reminder_time, timeText)
+        val nextLine = ui.getString(R.string.status_next_question, nextHabit.question)
 
         val checkIns = store.checkIns()
         val stats = Stats.overall(checkIns, today, zone)

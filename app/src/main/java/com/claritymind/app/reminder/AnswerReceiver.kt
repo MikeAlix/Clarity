@@ -17,12 +17,12 @@ class AnswerReceiver : BroadcastReceiver() {
         val habitId = intent.getStringExtra(NotificationHelper.EXTRA_HABIT_ID)
         if (habitId == null) {
             // A question left over from an older app version has no habit id.
-            NotificationHelper.cancel(app)
+            NotificationHelper.cancelLegacy(app)
             return
         }
         val store = TrackerStore.get(app)
         if (store.habits().none { it.id == habitId }) {
-            NotificationHelper.cancel(app)
+            NotificationHelper.cancel(app, habitId)
             return
         }
         store.addCheckIn(
@@ -32,7 +32,7 @@ class AnswerReceiver : BroadcastReceiver() {
                 yes = yes,
             ),
         )
-        NotificationHelper.cancel(app)
+        NotificationHelper.cancel(app, habitId)
         StatusNotifier.update(app)
         NotificationHelper.notifyDataChanged(app)
     }

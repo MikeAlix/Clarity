@@ -16,7 +16,6 @@
     <string name="action_close">Закрыть</string>
     <string name="action_done">Готово</string>
     <string name="action_undo">Отменить</string>
-    <string name="action_turn_on">Включить</string>
     <string name="state_yes">Да</string>
     <string name="state_no">Нет</string>
 
@@ -31,7 +30,6 @@
     <string name="status_channel_name">Статус Clarity</string>
     <string name="status_channel_description">Следующий вопрос и итоги дня</string>
     <string name="status_title">Clarity активен</string>
-    <string name="status_no_reminder">Напоминание не запланировано</string>
     <string name="status_next_question">Далее: %1$s</string>
     <string name="status_reminder_time">Напоминание: %1$s</string>
     <string name="status_today">Сегодня: «Да» — %1$d, «Нет» — %2$d</string>
@@ -52,10 +50,6 @@
     <string name="add_first_habit">Добавить первую привычку</string>
     <string name="habits_empty_title">Привычек пока нет</string>
     <string name="habits_empty_text">Добавьте то, что хотите отслеживать. Например: «Контроль сна» и вопрос «Вы спали сегодня 8 часов?»</string>
-    <string name="next_reminder">Следующее напоминание: %1$s</string>
-    <string name="reminders_rotate_hint">Напоминания по очереди спрашивают о разных привычках.</string>
-    <string name="reminders_off_card_title">Напоминания выключены</string>
-    <string name="reminders_off_card_text">Включите их, чтобы получать вопросы.</string>
     <string name="last7_yes">За 7 дней: %1$d%% «Да»</string>
     <string name="last7_no_data">За последние 7 дней отметок нет</string>
     <string name="edit_habit_desc">Изменить привычку</string>
@@ -101,12 +95,7 @@
 
     <!-- Настройки: напоминания -->
     <string name="settings_title">Настройки</string>
-    <string name="settings_subtitle">Напоминания, оформление и данные</string>
-    <string name="schedule_title">Напоминания</string>
-    <string name="schedule_empty">Добавьте привычку, чтобы включить напоминания.</string>
-    <string name="schedule_enabled_caption">Вопросы приходят автоматически</string>
-    <string name="schedule_disabled_caption">Автоматические вопросы выключены</string>
-    <string name="mode_label">Режим</string>
+    <string name="settings_subtitle">Оформление, уведомления и данные</string>
     <string name="mode_fixed">По интервалу</string>
     <string name="mode_random">Случайно</string>
     <string name="ask_every">Спрашивать каждые</string>
@@ -114,15 +103,9 @@
     <string name="random_from">От</string>
     <string name="random_to">До</string>
     <string name="random_hint">Вопрос придёт в случайный момент внутри диапазона.</string>
-    <string name="next_reminder_label">Следующее напоминание</string>
-    <string name="send_test">Отправить вопрос сейчас</string>
-    <string name="test_hint_available">Проверочный вопрос тоже попадёт в историю.</string>
-    <string name="test_hint_no_habits">Сначала добавьте привычку.</string>
-    <string name="test_hint_no_permission">Сначала разрешите уведомления — без них вопрос не появится.</string>
     <string name="status_toggle_title">Статус в шторке</string>
     <string name="status_toggle_text">Тихое уведомление: следующий вопрос и итоги дня.</string>
     <string name="active_hours_title">Активные часы</string>
-    <string name="active_hours_text">Вопросы приходят только в этот промежуток времени.</string>
     <string name="time_from">С</string>
     <string name="time_to">До</string>
 
@@ -202,6 +185,21 @@
     <string name="interval_minutes">%1$d мин</string>
     <string name="interval_hours">%1$d ч</string>
     <string name="interval_hour_half">1,5 ч</string>
+
+    <!-- Личный таймер привычки -->
+    <string name="schedule_section_title">Напоминание</string>
+    <string name="schedule_enabled_label">Напоминать по этому расписанию</string>
+    <string name="schedule_mode_daily">Раз в день</string>
+    <string name="schedule_time_label">Время</string>
+    <string name="schedule_time_title">Время ежедневного напоминания</string>
+    <string name="schedule_window_hint">Напоминания работают в этих часах. Одинаковое время — круглосуточно.</string>
+    <string name="schedule_daily_summary">Ежедневно в %1$s</string>
+    <string name="schedule_interval_summary">Интервал: %1$s · %2$s–%3$s</string>
+    <string name="schedule_random_summary">Случайно: %1$s–%2$s · %3$s–%4$s</string>
+    <string name="schedule_disabled_summary">Напоминания выключены</string>
+    <string name="schedule_next">Следующее: %1$s</string>
+    <string name="settings_timers_title">Таймеры привычек</string>
+    <string name="settings_timers_text">У каждой привычки своё время и периодичность. Измените их в карточке привычки на вкладке «Сегодня».</string>
 
     <plurals name="check_ins_count">
         <item quantity="one">%1$d отметка</item>

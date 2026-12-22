@@ -16,7 +16,6 @@
     <string name="action_close">Close</string>
     <string name="action_done">Done</string>
     <string name="action_undo">Undo</string>
-    <string name="action_turn_on">Turn on</string>
     <string name="state_yes">Yes</string>
     <string name="state_no">No</string>
 
@@ -31,7 +30,6 @@
     <string name="status_channel_name">Clarity status</string>
     <string name="status_channel_description">Next question and today summary</string>
     <string name="status_title">Clarity is active</string>
-    <string name="status_no_reminder">No reminder scheduled</string>
     <string name="status_next_question">Next: %1$s</string>
     <string name="status_reminder_time">Reminder: %1$s</string>
     <string name="status_today">Today: Yes — %1$d, No — %2$d</string>
@@ -52,10 +50,6 @@
     <string name="add_first_habit">Add first habit</string>
     <string name="habits_empty_title">No habits yet</string>
     <string name="habits_empty_text">Add what you want to track. For example: “Sleep control” and the question “Did you sleep 8 hours today?”</string>
-    <string name="next_reminder">Next reminder: %1$s</string>
-    <string name="reminders_rotate_hint">Reminders ask one habit at a time, in turn.</string>
-    <string name="reminders_off_card_title">Reminders are off</string>
-    <string name="reminders_off_card_text">Turn them on to get questions.</string>
     <string name="last7_yes">Last 7 days: %1$d%% Yes</string>
     <string name="last7_no_data">No check-ins in the last 7 days</string>
     <string name="edit_habit_desc">Edit habit</string>
@@ -101,12 +95,7 @@
 
     <!-- Settings: reminders -->
     <string name="settings_title">Settings</string>
-    <string name="settings_subtitle">Reminders, appearance and data</string>
-    <string name="schedule_title">Reminders</string>
-    <string name="schedule_empty">Add a habit to start reminders.</string>
-    <string name="schedule_enabled_caption">Questions arrive automatically</string>
-    <string name="schedule_disabled_caption">Automatic questions are off</string>
-    <string name="mode_label">Mode</string>
+    <string name="settings_subtitle">Appearance, notifications and data</string>
     <string name="mode_fixed">By interval</string>
     <string name="mode_random">Random</string>
     <string name="ask_every">Ask every</string>
@@ -114,15 +103,9 @@
     <string name="random_from">From</string>
     <string name="random_to">To</string>
     <string name="random_hint">The question arrives at a random time inside the range.</string>
-    <string name="next_reminder_label">Next reminder</string>
-    <string name="send_test">Send a question now</string>
-    <string name="test_hint_available">The test question also counts as a check-in.</string>
-    <string name="test_hint_no_habits">Add a habit first.</string>
-    <string name="test_hint_no_permission">Allow notifications first — otherwise the question will not appear.</string>
     <string name="status_toggle_title">Status in notification shade</string>
     <string name="status_toggle_text">Silent notification: next question and today summary.</string>
     <string name="active_hours_title">Active hours</string>
-    <string name="active_hours_text">Questions arrive only during these hours.</string>
     <string name="time_from">From</string>
     <string name="time_to">To</string>
 
@@ -202,6 +185,21 @@
     <string name="interval_minutes">%1$d min</string>
     <string name="interval_hours">%1$d h</string>
     <string name="interval_hour_half">1.5 h</string>
+
+    <!-- Per-habit reminder schedule -->
+    <string name="schedule_section_title">Reminder</string>
+    <string name="schedule_enabled_label">Remind me on this schedule</string>
+    <string name="schedule_mode_daily">Once a day</string>
+    <string name="schedule_time_label">Time</string>
+    <string name="schedule_time_title">Daily reminder time</string>
+    <string name="schedule_window_hint">Reminders work within these hours. Equal times mean around the clock.</string>
+    <string name="schedule_daily_summary">Daily at %1$s</string>
+    <string name="schedule_interval_summary">Every %1$s · %2$s–%3$s</string>
+    <string name="schedule_random_summary">Random: %1$s–%2$s · %3$s–%4$s</string>
+    <string name="schedule_disabled_summary">Reminders off</string>
+    <string name="schedule_next">Next: %1$s</string>
+    <string name="settings_timers_title">Habit timers</string>
+    <string name="settings_timers_text">Each habit has its own time and frequency. Change them in the habit card on the Today tab.</string>
 
     <plurals name="check_ins_count">
         <item quantity="one">%1$d check-in</item>

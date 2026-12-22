@@ -134,4 +134,48 @@ class ReminderMathTest {
         )
         assertEquals(60, ReminderMath.drawDelayMinutes(config, Random(1)))
     }
+
+    @Test
+    fun `daily reminder later today is scheduled for today`() {
+        assertEquals(
+            at(9, 0),
+            ReminderMath.nextDailyTrigger(at(7, 0), dailyMinute = 9 * 60, zone = zone),
+        )
+    }
+
+    @Test
+    fun `daily reminder exactly now moves to tomorrow`() {
+        assertEquals(
+            at(9, 0, day.plusDays(1)),
+            ReminderMath.nextDailyTrigger(at(9, 0), dailyMinute = 9 * 60, zone = zone),
+        )
+    }
+
+    @Test
+    fun `daily reminder after its time moves to tomorrow`() {
+        assertEquals(
+            at(9, 0, day.plusDays(1)),
+            ReminderMath.nextDailyTrigger(at(10, 0), dailyMinute = 9 * 60, zone = zone),
+        )
+    }
+
+    @Test
+    fun `daily schedule ignores interval windows and wraps to the next day`() {
+        val config = ReminderConfig(
+            enabled = true,
+            mode = ReminderMode.DAILY,
+            windowStartMinute = 10 * 60,
+            windowEndMinute = 12 * 60,
+            dailyMinute = 9 * 60,
+        )
+        assertEquals(24 * 60, ReminderMath.drawDelayMinutes(config, Random(1)))
+        assertEquals(
+            at(9, 0, day.plusDays(1)),
+            ReminderMath.nextDailyTrigger(
+                nowMillis = at(9, 0),
+                dailyMinute = config.dailyMinute,
+                zone = zone,
+            ),
+        )
+    }
 }

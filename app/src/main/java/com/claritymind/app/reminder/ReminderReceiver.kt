@@ -3,9 +3,9 @@ package com.claritymind.app.reminder
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.claritymind.app.data.SettingsStore
 import com.claritymind.app.data.TrackerStore
 import com.claritymind.app.domain.ReminderMath
+import com.claritymind.app.domain.ReminderMode
 import java.time.Instant
 import java.time.ZoneId
 
@@ -14,29 +14,38 @@ class ReminderReceiver : BroadcastReceiver() {
         if (intent.action != ACTION_SHOW_CHECK_IN) return
 
         val app = context.applicationContext
-        val config = SettingsStore(app).read().reminders
-        if (!config.enabled || TrackerStore.get(app).habits().isEmpty()) {
-            ReminderScheduler.cancel(app)
+        val habitId = intent.getStringExtra(NotificationHelper.EXTRA_HABIT_ID)
+        if (habitId == null) {
+            NotificationHelper.cancelLegacy(app)
+            ReminderScheduler.cancelLegacyAlarm(app)
+            return
+        }
+
+        val habit = TrackerStore.get(app).habits().firstOrNull { it.id == habitId }
+        if (habit == null || !habit.schedule.enabled) {
+            ReminderScheduler.cancelHabit(app, habitId)
             return
         }
 
         val now = System.currentTimeMillis()
-        val storedTrigger = app.getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
-            .getLong(SettingsStore.KEY_NEXT_TRIGGER, now)
+        val storedTrigger = ReminderScheduler.nextTriggerAt(app, habitId) ?: now
         val scheduledAt = intent.getLongExtra(ReminderScheduler.EXTRA_SCHEDULED_AT, storedTrigger)
-
-        val zone = ZoneId.systemDefault()
-        val localNow = Instant.ofEpochMilli(now).atZone(zone)
-        val insideWindow = ReminderMath.inWindow(localNow, config.windowStartMinute, config.windowEndMinute)
-
-        if (insideWindow) {
-            CheckInPrompter.promptNext(app)
+        val config = habit.schedule
+        val insideWindow = if (config.mode == ReminderMode.DAILY) {
+            true
         } else {
-            // A delayed alarm from the end of the window must not leave a stale question behind.
-            NotificationHelper.cancel(app)
+            val localNow = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+            ReminderMath.inWindow(localNow, config.windowStartMinute, config.windowEndMinute)
         }
 
-        ReminderScheduler.onReminderFired(app, scheduledAt)
+        if (insideWindow) {
+            NotificationHelper.showCheckIn(app, habit)
+        } else {
+            // A delayed alarm from the end of the window must not leave a stale question behind.
+            NotificationHelper.cancel(app, habitId)
+        }
+
+        ReminderScheduler.onReminderFired(app, habitId, scheduledAt)
         NotificationHelper.notifyDataChanged(app)
     }
 

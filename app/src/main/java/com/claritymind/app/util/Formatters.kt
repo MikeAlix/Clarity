@@ -2,6 +2,8 @@ package com.claritymind.app.util
 
 import android.content.Context
 import com.claritymind.app.R
+import com.claritymind.app.domain.ReminderConfig
+import com.claritymind.app.domain.ReminderMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -127,5 +129,30 @@ fun intervalLabel(context: Context, minutes: Int): String {
         minutes % 60 == 0 -> context.getString(R.string.interval_hours, minutes / 60)
         minutes == 90 -> context.getString(R.string.interval_hour_half)
         else -> context.getString(R.string.interval_minutes, minutes)
+    }
+}
+
+fun scheduleSummary(context: Context, schedule: ReminderConfig): String {
+    if (!schedule.enabled) return context.getString(R.string.schedule_disabled_summary)
+    return when (schedule.mode) {
+        ReminderMode.DAILY -> context.getString(
+            R.string.schedule_daily_summary,
+            clockText(schedule.dailyMinute),
+        )
+
+        ReminderMode.FIXED -> context.getString(
+            R.string.schedule_interval_summary,
+            intervalLabel(context, schedule.intervalMinutes),
+            clockText(schedule.windowStartMinute),
+            clockText(schedule.windowEndMinute),
+        )
+
+        ReminderMode.RANDOM -> context.getString(
+            R.string.schedule_random_summary,
+            intervalLabel(context, schedule.minIntervalMinutes),
+            intervalLabel(context, schedule.maxIntervalMinutes),
+            clockText(schedule.windowStartMinute),
+            clockText(schedule.windowEndMinute),
+        )
     }
 }

@@ -1,6 +1,9 @@
 package com.claritymind.app.data
 
 import android.content.Context
+import com.claritymind.app.domain.ReminderConfig
+import com.claritymind.app.domain.ReminderMode
+import com.claritymind.app.domain.ReminderOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -16,7 +19,8 @@ data class TrackerData(
  * replacing a backup is atomic and the app stays free of database dependencies.
  */
 class TrackerStore private constructor(context: Context) {
-    private val filesDir = context.applicationContext.filesDir
+    private val appContext = context.applicationContext
+    private val filesDir = appContext.filesDir
     private val file = File(filesDir, FILE_NAME)
     private val lock = Any()
     private var cache: TrackerData
@@ -39,7 +43,8 @@ class TrackerStore private constructor(context: Context) {
     fun addHabit(habit: Habit): Boolean = synchronized(lock) {
         if (cache.habits.size >= HabitLimits.MAX_HABITS) return@synchronized false
         if (!validText(habit.name, HabitLimits.MAX_NAME_LENGTH) ||
-            !validText(habit.question, HabitLimits.MAX_QUESTION_LENGTH)
+            !validText(habit.question, HabitLimits.MAX_QUESTION_LENGTH) ||
+            !validSchedule(habit.schedule)
         ) {
             return@synchronized false
         }
@@ -48,7 +53,8 @@ class TrackerStore private constructor(context: Context) {
 
     fun updateHabit(habit: Habit): Boolean = synchronized(lock) {
         if (!validText(habit.name, HabitLimits.MAX_NAME_LENGTH) ||
-            !validText(habit.question, HabitLimits.MAX_QUESTION_LENGTH)
+            !validText(habit.question, HabitLimits.MAX_QUESTION_LENGTH) ||
+            !validSchedule(habit.schedule)
         ) {
             return@synchronized false
         }
@@ -92,7 +98,8 @@ class TrackerStore private constructor(context: Context) {
         if (habits.any {
                 it.id.isBlank() || it.id.length > HabitLimits.MAX_ID_LENGTH ||
                     !validText(it.name, HabitLimits.MAX_NAME_LENGTH) ||
-                    !validText(it.question, HabitLimits.MAX_QUESTION_LENGTH)
+                    !validText(it.question, HabitLimits.MAX_QUESTION_LENGTH) ||
+                    !validSchedule(it.schedule)
             }
         ) {
             return@synchronized false
@@ -124,8 +131,10 @@ class TrackerStore private constructor(context: Context) {
     private fun load(): TrackerData {
         return try {
             val root = JSONObject(file.readText())
-            if (root.optInt("version", -1) != STORE_VERSION) return TrackerData()
-            val habits = parseHabits(root.optJSONArray("habits"))
+            val version = root.optInt("version", -1)
+            if (version !in 2..STORE_VERSION) return TrackerData()
+            val fallback = if (version < 3) SettingsStore(appContext).readLegacyReminders() else null
+            val habits = parseHabits(root.optJSONArray("habits"), fallback)
             val habitIds = habits.map { it.id }.toSet()
             val checkIns = parseCheckIns(root.optJSONArray("checkIns"))
                 .filter { it.habitId in habitIds }
@@ -137,7 +146,7 @@ class TrackerStore private constructor(context: Context) {
         }
     }
 
-    private fun parseHabits(array: JSONArray?): List<Habit> {
+    private fun parseHabits(array: JSONArray?, fallbackSchedule: ReminderConfig?): List<Habit> {
         if (array == null) return emptyList()
         val result = ArrayList<Habit>()
         for (index in 0 until minOf(array.length(), HabitLimits.MAX_HABITS)) {
@@ -150,9 +159,32 @@ class TrackerStore private constructor(context: Context) {
             if (!validText(name, HabitLimits.MAX_NAME_LENGTH)) continue
             if (!validText(question, HabitLimits.MAX_QUESTION_LENGTH)) continue
             if (createdAt <= 0L) continue
-            result.add(Habit(id = id, name = name, question = question, createdAt = createdAt))
+            val rawSchedule = item.optJSONObject("schedule")
+            val schedule = if (rawSchedule != null) {
+                parseSchedule(rawSchedule) ?: continue
+            } else {
+                fallbackSchedule ?: ReminderConfig(mode = ReminderMode.DAILY, dailyMinute = 9 * 60)
+            }
+            result.add(
+                Habit(id = id, name = name, question = question, createdAt = createdAt, schedule = schedule),
+            )
         }
         return result
+    }
+
+    private fun parseSchedule(item: JSONObject): ReminderConfig? {
+        val mode = ReminderMode.entries.firstOrNull { it.name == item.optString("mode") } ?: return null
+        val schedule = ReminderConfig(
+            enabled = item.optBoolean("enabled", true),
+            mode = mode,
+            intervalMinutes = item.optInt("intervalMinutes", 60),
+            minIntervalMinutes = item.optInt("randomMinMinutes", 30),
+            maxIntervalMinutes = item.optInt("randomMaxMinutes", 120),
+            windowStartMinute = item.optInt("windowStartMinute", 8 * 60),
+            windowEndMinute = item.optInt("windowEndMinute", 23 * 60),
+            dailyMinute = item.optInt("dailyMinute", 9 * 60),
+        )
+        return schedule.takeIf(::validSchedule)
     }
 
     private fun parseCheckIns(array: JSONArray?): List<CheckIn> {
@@ -180,7 +212,19 @@ class TrackerStore private constructor(context: Context) {
                             .put("id", habit.id)
                             .put("name", habit.name)
                             .put("question", habit.question)
-                            .put("createdAt", habit.createdAt),
+                            .put("createdAt", habit.createdAt)
+                            .put(
+                                "schedule",
+                                JSONObject()
+                                    .put("enabled", habit.schedule.enabled)
+                                    .put("mode", habit.schedule.mode.name)
+                                    .put("intervalMinutes", habit.schedule.intervalMinutes)
+                                    .put("randomMinMinutes", habit.schedule.minIntervalMinutes)
+                                    .put("randomMaxMinutes", habit.schedule.maxIntervalMinutes)
+                                    .put("windowStartMinute", habit.schedule.windowStartMinute)
+                                    .put("windowEndMinute", habit.schedule.windowEndMinute)
+                                    .put("dailyMinute", habit.schedule.dailyMinute),
+                            ),
                     )
                 }
             })
@@ -218,10 +262,19 @@ class TrackerStore private constructor(context: Context) {
 
     companion object {
         private const val FILE_NAME = "tracker.json"
-        private const val STORE_VERSION = 2
+        private const val STORE_VERSION = 3
 
         private fun validText(value: String, maxLength: Int): Boolean =
             value.isNotBlank() && value.length <= maxLength
+
+        private fun validSchedule(schedule: ReminderConfig): Boolean =
+            schedule.intervalMinutes in ReminderOptions.FIXED &&
+                schedule.minIntervalMinutes in ReminderOptions.RANDOM_MIN &&
+                schedule.maxIntervalMinutes in ReminderOptions.RANDOM_MAX &&
+                schedule.minIntervalMinutes < schedule.maxIntervalMinutes &&
+                schedule.windowStartMinute in 0..1439 &&
+                schedule.windowEndMinute in 0..1439 &&
+                schedule.dailyMinute in 0..1439
 
         @Volatile
         private var instance: TrackerStore? = null

@@ -1,5 +1,7 @@
 package com.claritymind.app.data
 
+import com.claritymind.app.domain.ReminderConfig
+import com.claritymind.app.domain.ReminderMode
 import java.util.UUID
 
 object HabitLimits {
@@ -14,4 +16,8 @@ data class Habit(
     val name: String,
     val question: String,
     val createdAt: Long = System.currentTimeMillis(),
+    val schedule: ReminderConfig = ReminderConfig(
+        mode = ReminderMode.DAILY,
+        dailyMinute = 9 * 60,
+    ),
 )
