@@ -28,7 +28,6 @@ enum class AppLanguage(val tag: String) {
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val showStatusNotification: Boolean = true,
     val language: AppLanguage = AppLanguage.SYSTEM,
 )
 
@@ -39,7 +38,6 @@ class SettingsStore(context: Context) {
     fun read(): AppSettings {
         return AppSettings(
             themeMode = ThemeMode.fromKey(prefs.getString(KEY_THEME, null)),
-            showStatusNotification = prefs.getBoolean(KEY_SHOW_STATUS, true),
             language = AppLanguage.fromTag(prefs.getString(KEY_LANGUAGE, null)),
         )
     }
@@ -71,7 +69,6 @@ class SettingsStore(context: Context) {
     fun write(settings: AppSettings) {
         prefs.edit()
             .putString(KEY_THEME, settings.themeMode.key)
-            .putBoolean(KEY_SHOW_STATUS, settings.showStatusNotification)
             .putString(KEY_LANGUAGE, settings.language.tag)
             .apply()
     }
@@ -93,7 +90,6 @@ class SettingsStore(context: Context) {
         const val KEY_WINDOW_START = "window_start_minute"
         const val KEY_WINDOW_END = "window_end_minute"
         const val KEY_THEME = "theme_mode"
-        const val KEY_SHOW_STATUS = "show_status_notification"
         const val KEY_LANGUAGE = "language"
         const val KEY_ONBOARDING_SHOWN = "onboarding_shown"
     }

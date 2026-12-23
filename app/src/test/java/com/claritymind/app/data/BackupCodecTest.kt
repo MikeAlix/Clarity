@@ -52,7 +52,6 @@ class BackupCodecTest {
         ),
         settings = AppSettings(
             themeMode = ThemeMode.DARK,
-            showStatusNotification = false,
             language = AppLanguage.ENGLISH,
         ),
     )
@@ -99,10 +98,10 @@ class BackupCodecTest {
     }
 
     @Test
-    fun `encoded backup uses version three envelope and per-habit schedules`() {
+    fun `encoded backup uses version four envelope and per-habit schedules`() {
         val root = encoded()
         assertEquals("clarity-backup", root.getString("format"))
-        assertEquals(3, root.getInt("version"))
+        assertEquals(4, root.getInt("version"))
         assertEquals(sample.exportedAt, root.getLong("exportedAt"))
 
         val habit = firstHabit(root)
@@ -126,7 +125,7 @@ class BackupCodecTest {
         val settings = root.getJSONObject("settings")
         assertEquals("dark", settings.getString("themeMode"))
         assertEquals("en", settings.getString("language"))
-        assertEquals(false, settings.getBoolean("showStatusNotification"))
+        assertFalse(settings.has("showStatusNotification"))
         assertFalse(settings.has("remindersEnabled"))
         assertFalse(settings.has("reminderMode"))
         assertFalse(root.has("answers"))
@@ -201,14 +200,13 @@ class BackupCodecTest {
         assertEquals(
             AppSettings(
                 themeMode = ThemeMode.LIGHT,
-                showStatusNotification = false,
                 language = AppLanguage.RUSSIAN,
             ),
             decoded.settings,
         )
 
         val upgraded = JSONObject(BackupCodec.encode(decoded))
-        assertEquals(3, upgraded.getInt("version"))
+        assertEquals(4, upgraded.getInt("version"))
         assertFalse(upgraded.getJSONObject("settings").has("remindersEnabled"))
         assertTrue(firstHabit(upgraded).has("schedule"))
     }
@@ -230,9 +228,17 @@ class BackupCodecTest {
     @Test
     fun `old and unsupported versions are distinguished`() {
         assertError(BackupError.LEGACY_VERSION, mutated { it.put("version", 1) })
-        assertError(BackupError.UNSUPPORTED_VERSION, mutated { it.put("version", 4) })
-        assertError(BackupError.INVALID_DATA, mutated { it.put("version", "3") })
-        assertError(BackupError.INVALID_DATA, mutated { it.put("version", 3.5) })
+        assertError(BackupError.UNSUPPORTED_VERSION, mutated { it.put("version", 5) })
+        assertError(BackupError.INVALID_DATA, mutated { it.put("version", "4") })
+        assertError(BackupError.INVALID_DATA, mutated { it.put("version", 4.5) })
+    }
+
+    @Test
+    fun `version three backup is accepted and removed status field is ignored`() {
+        val root = encoded()
+        root.put("version", 3)
+        root.getJSONObject("settings").put("showStatusNotification", "anything")
+        assertEquals(sample, BackupCodec.decode(root.toString()))
     }
 
     @Test
@@ -325,10 +331,6 @@ class BackupCodecTest {
         assertError(
             BackupError.INVALID_DATA,
             mutated { it.getJSONObject("settings").put("language", "de") },
-        )
-        assertError(
-            BackupError.INVALID_DATA,
-            mutated { it.getJSONObject("settings").put("showStatusNotification", "yes") },
         )
     }
 

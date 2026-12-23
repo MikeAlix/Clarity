@@ -27,14 +27,6 @@
     <!-- Каналы уведомлений и статус -->
     <string name="channel_name">Вопросы о привычках</string>
     <string name="channel_description">Вопросы «Да» или «Нет» по расписанию</string>
-    <string name="status_channel_name">Статус Clarity</string>
-    <string name="status_channel_description">Следующий вопрос и итоги дня</string>
-    <string name="status_title">Clarity активен</string>
-    <string name="status_next_question">Далее: %1$s</string>
-    <string name="status_reminder_time">Напоминание: %1$s</string>
-    <string name="status_today">Сегодня: «Да» — %1$d, «Нет» — %2$d</string>
-    <string name="status_no_check_ins_today">Сегодня отметок пока нет</string>
-    <string name="status_last">Последняя отметка: %1$s — %2$s, %3$s</string>
 
     <!-- Карточка разрешения уведомлений -->
     <string name="permission_title">Уведомления выключены</string>
@@ -103,8 +95,6 @@
     <string name="random_from">От</string>
     <string name="random_to">До</string>
     <string name="random_hint">Вопрос придёт в случайный момент внутри диапазона.</string>
-    <string name="status_toggle_title">Статус в шторке</string>
-    <string name="status_toggle_text">Тихое уведомление: следующий вопрос и итоги дня.</string>
     <string name="active_hours_title">Активные часы</string>
     <string name="time_from">С</string>
     <string name="time_to">До</string>

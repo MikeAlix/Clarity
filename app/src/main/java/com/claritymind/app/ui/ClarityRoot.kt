@@ -228,7 +228,6 @@ fun ClarityRoot(state: MainViewModel.UiState, viewModel: MainViewModel) {
             Tab.SETTINGS -> SettingsScreen(
                 state = state,
                 modifier = screenModifier,
-                onShowStatusChange = viewModel::setShowStatus,
                 onThemeChange = viewModel::setThemeMode,
                 onLanguageChange = { language ->
                     if (language != state.settings.language) {

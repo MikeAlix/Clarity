@@ -28,12 +28,13 @@ enum class BackupError {
 class BackupFormatException(val error: BackupError) : Exception(error.name)
 
 /**
- * Reads and writes Clarity's portable backup format. Version 2 (global schedule) is accepted
- * and converted to per-habit schedules; new files are written as version 3.
+ * Reads and writes Clarity's portable backup format. Version 2 (global schedule) is converted
+ * to per-habit schedules. Versions 3 and 4 have per-habit schedules; version 3's removed status
+ * toggle and version 4's new files share the same structure. New files are written as version 4.
  */
 object BackupCodec {
     const val FORMAT = "clarity-backup"
-    const val VERSION = 3
+    const val VERSION = 4
 
     private const val MAX_CHECK_IN_COUNT = 25_000
     private const val MAX_TIMESTAMP = 4_102_444_800_000L // 2100-01-01T00:00:00Z
@@ -65,7 +66,6 @@ object BackupCodec {
         val settings = JSONObject()
             .put("themeMode", data.settings.themeMode.key)
             .put("language", data.settings.language.tag)
-            .put("showStatusNotification", data.settings.showStatusNotification)
 
         val root = JSONObject()
             .put("format", FORMAT)
@@ -91,19 +91,18 @@ object BackupCodec {
         return when (numberField(root, "version")) {
             1L -> fail(BackupError.LEGACY_VERSION)
             2L -> decodeVersion2(root)
-            VERSION.toLong() -> decodeVersion3(root)
+            3L, VERSION.toLong() -> decodeModern(root)
             else -> fail(BackupError.UNSUPPORTED_VERSION)
         }
     }
 
-    private fun decodeVersion3(root: JSONObject): BackupData {
+    private fun decodeModern(root: JSONObject): BackupData {
         val exportedAt = numberField(root, "exportedAt", 1L, MAX_TIMESTAMP)
         val habits = decodeHabits(root.opt("habits"), fallbackSchedule = null)
         val checkIns = decodeCheckIns(root.opt("checkIns"), habits.map { it.id }.toSet())
         val json = root.opt("settings") as? JSONObject ?: fail(BackupError.INVALID_DATA)
         val settings = AppSettings(
             themeMode = decodeTheme(json),
-            showStatusNotification = booleanField(json, "showStatusNotification"),
             language = decodeLanguage(json),
         )
         return BackupData(exportedAt = exportedAt, habits = habits, checkIns = checkIns, settings = settings)
@@ -118,7 +117,6 @@ object BackupCodec {
         val checkIns = decodeCheckIns(root.opt("checkIns"), habits.map { it.id }.toSet())
         val settings = AppSettings(
             themeMode = decodeTheme(json),
-            showStatusNotification = booleanField(json, "showStatusNotification"),
             language = decodeLanguage(json),
         )
         return BackupData(exportedAt = exportedAt, habits = habits, checkIns = checkIns, settings = settings)

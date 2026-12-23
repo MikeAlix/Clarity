@@ -17,7 +17,6 @@ import com.claritymind.app.domain.HistoryFilter
 import com.claritymind.app.domain.ReminderConfig
 import com.claritymind.app.reminder.NotificationHelper
 import com.claritymind.app.reminder.ReminderScheduler
-import com.claritymind.app.reminder.StatusNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,8 +88,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         NotificationHelper.cancel(app, id)
         if (current.schedule != schedule) {
             ReminderScheduler.scheduleFresh(app, id)
-        } else {
-            StatusNotifier.update(app)
         }
         updateLocalState()
         return true
@@ -114,7 +111,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (!saved) return
         NotificationHelper.cancel(app, habitId)
-        StatusNotifier.update(app)
         updateLocalState()
     }
 
@@ -122,7 +118,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val target = store.checkIns().firstOrNull { it.id == id } ?: return false
         if (!store.deleteCheckIn(id)) return false
         lastDeleted = target
-        StatusNotifier.update(app)
         updateLocalState()
         return true
     }
@@ -131,7 +126,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val entry = lastDeleted ?: return
         lastDeleted = null
         if (store.addCheckIn(entry)) {
-            StatusNotifier.update(app)
             updateLocalState()
         }
     }
@@ -139,7 +133,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearHistory() {
         lastDeleted = null
         if (store.clearCheckIns()) {
-            StatusNotifier.update(app)
             updateLocalState()
         }
     }
@@ -159,14 +152,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = settingsStore.read()
         val updated = current.copy(language = language)
         settingsStore.write(updated)
-        _uiState.update { it.copy(settings = updated) }
-    }
-
-    fun setShowStatus(enabled: Boolean) {
-        val current = settingsStore.read()
-        val updated = current.copy(showStatusNotification = enabled)
-        settingsStore.write(updated)
-        StatusNotifier.update(app)
         _uiState.update { it.copy(settings = updated) }
     }
 

@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import com.claritymind.app.data.Habit
 import com.claritymind.app.data.SettingsStore
 import com.claritymind.app.data.TrackerStore
 import com.claritymind.app.domain.ReminderConfig
@@ -39,23 +38,12 @@ object ReminderScheduler {
             .toMap()
     }
 
-    fun upcoming(context: Context): Pair<Habit, Long>? {
-        val app = context.applicationContext
-        val next = nextTriggers(app)
-        if (next.isEmpty()) return null
-        return TrackerStore.get(app).habits()
-            .asSequence()
-            .mapNotNull { habit -> next[habit.id]?.let { habit to it } }
-            .minByOrNull { it.second }
-    }
-
     /** Recomputes the next trigger of one habit from now. */
     fun scheduleFresh(context: Context, habitId: String) {
         val app = context.applicationContext
         val habit = TrackerStore.get(app).habits().firstOrNull { it.id == habitId }
         if (habit == null || !habit.schedule.enabled) {
-            cancelHabit(app, habitId, updateStatus = false)
-            StatusNotifier.update(app)
+            cancelHabit(app, habitId)
             return
         }
         val now = System.currentTimeMillis()
@@ -87,7 +75,7 @@ object ReminderScheduler {
         val now = System.currentTimeMillis()
         habits.forEach { habit ->
             if (!habit.schedule.enabled) {
-                cancelHabit(app, habit.id, updateStatus = false)
+                cancelHabit(app, habit.id)
                 return@forEach
             }
             val stored = nextTriggerAt(app, habit.id)
@@ -104,7 +92,6 @@ object ReminderScheduler {
                 setAlarm(app, habit.id, next)
             }
         }
-        StatusNotifier.update(app)
     }
 
     /** Called when one habit alarm fires. Computes and stores the following trigger for it. */
@@ -112,7 +99,7 @@ object ReminderScheduler {
         val app = context.applicationContext
         val habit = TrackerStore.get(app).habits().firstOrNull { it.id == habitId }
         if (habit == null || !habit.schedule.enabled) {
-            cancelHabit(app, habitId, updateStatus = true)
+            cancelHabit(app, habitId)
             return
         }
         val next = nextTime(habit.schedule, System.currentTimeMillis(), afterFireAt = scheduledAt)
@@ -152,16 +139,14 @@ object ReminderScheduler {
         val app = context.applicationContext
         prefs(app).edit().putLong(nextKey(habitId), triggerAt).apply()
         setAlarm(app, habitId, triggerAt)
-        StatusNotifier.update(app)
     }
 
     /** Cancels the habit's alarm, pending question and stored trigger. */
-    fun cancelHabit(context: Context, habitId: String, updateStatus: Boolean = true) {
+    fun cancelHabit(context: Context, habitId: String) {
         val app = context.applicationContext
         cancelAlarm(app, habitId)
         prefs(app).edit().remove(nextKey(habitId)).apply()
         NotificationHelper.cancel(app, habitId)
-        if (updateStatus) StatusNotifier.update(app)
     }
 
     /** Cancels every scheduled habit timer and removes its pending question notification. */
@@ -176,7 +161,6 @@ object ReminderScheduler {
             prefs(app).edit().remove(nextKey(habitId)).apply()
             NotificationHelper.cancel(app, habitId)
         }
-        StatusNotifier.update(app)
     }
 
     private fun setAlarm(context: Context, habitId: String, triggerAt: Long) {

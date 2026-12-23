@@ -27,14 +27,6 @@
     <!-- Notification channels and status -->
     <string name="channel_name">Habit questions</string>
     <string name="channel_description">Scheduled yes or no questions</string>
-    <string name="status_channel_name">Clarity status</string>
-    <string name="status_channel_description">Next question and today summary</string>
-    <string name="status_title">Clarity is active</string>
-    <string name="status_next_question">Next: %1$s</string>
-    <string name="status_reminder_time">Reminder: %1$s</string>
-    <string name="status_today">Today: Yes — %1$d, No — %2$d</string>
-    <string name="status_no_check_ins_today">No check-ins today yet</string>
-    <string name="status_last">Last: %1$s — %2$s, %3$s</string>
 
     <!-- Notifications permission card -->
     <string name="permission_title">Notifications are off</string>
@@ -103,8 +95,6 @@
     <string name="random_from">From</string>
     <string name="random_to">To</string>
     <string name="random_hint">The question arrives at a random time inside the range.</string>
-    <string name="status_toggle_title">Status in notification shade</string>
-    <string name="status_toggle_text">Silent notification: next question and today summary.</string>
     <string name="active_hours_title">Active hours</string>
     <string name="time_from">From</string>
     <string name="time_to">To</string>

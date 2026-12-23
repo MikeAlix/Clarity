@@ -33,7 +33,6 @@ class AnswerReceiver : BroadcastReceiver() {
             ),
         )
         NotificationHelper.cancel(app, habitId)
-        StatusNotifier.update(app)
         NotificationHelper.notifyDataChanged(app)
     }
 }
