@@ -30,10 +30,11 @@
 
 Готовый APK: [Clarity-3.0.0.apk](https://github.com/MikeAlix/Clarity/releases/download/v3.0.0/Clarity-3.0.0.apk) — подписанная release-сборка для Android 8.0 (API 26) и новее.
 
-- Размер: `APK_SIZE_PLACEHOLDER` байт
+- Размер: `56 153 784` байта
 - versionName: `3.0.0`, versionCode: `8`
 - Package: `com.claritymind.app`
-- SHA-256 APK: `APK_SHA256_PLACEHOLDER`
+- SHA-256 APK: `63cd90e5cc3a61c89c7cf9873127fca9f02c018fbe247bf8856ececa5159e527`
+- Подпись: APK Signature Scheme v2 + v3
 - SHA-256 сертификата подписи: `1D:58:39:94:90:5D:A2:3F:93:C1:DB:6D:68:27:47:55:F5:E3:83:30:EE:8D:D1:D2:02:3C:95:83:4D:A3:D9:B4`
 - Контрольная сумма также лежит в [SHA256SUMS.txt](dist/SHA256SUMS.txt).
 
@@ -42,6 +43,9 @@ APK подписан тем же постоянным ключом, что и в
 ### Веб-приложение
 
 Готовая сборка: [clarity-web-3.0.0.zip](https://github.com/MikeAlix/Clarity/releases/download/v3.0.0/clarity-web-3.0.0.zip).
+
+- Размер архива: `14 178 601` байт
+- SHA-256 архива: `bc37ab56ae4e3f9150ecd2b8953fd7fbf0f73637a015ce7a8e6ecb42d1f9a21a`
 
 1. Распакуйте архив в любую папку.
 2. Запустите статический сервер, например:
