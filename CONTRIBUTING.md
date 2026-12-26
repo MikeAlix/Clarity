@@ -6,31 +6,43 @@ Clarity распространяется под GNU GPL v3 или более п�
 ## Перед изменениями
 
 1. Проверьте открытые issues и обсуждения.
-2. Для заметных изменений сначала создайте issue с описанием сценария и версии Android.
+2. Для заметных изменений сначала создайте issue с описанием сценария и платформы (Android / веб).
 3. Не прикладывайте `signing/`, keystore, пароли, токены и реальные резервные копии: файл
    экспорта содержит историю ответов и настройки пользователя.
 
 ## Локальная проверка
 
-Нужны JDK 17 или новее и Android SDK с `platforms;android-35`. Путь к SDK задаётся переменной
-`ANDROID_HOME` или файлом `local.properties`. Подробности — в [README.md](README.md).
+Нужны Flutter 3.50.3 (Dart 3.14.3), JDK 21 и Android SDK с `platforms;android-36` для сборки APK.
+Подробности — в [README.md](README.md).
 
 ```powershell
-.\gradlew.bat testDebugUnitTest
-.\gradlew.bat lintRelease
-.\gradlew.bat assembleRelease
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+flutter build web --release
 ```
 
-На Linux и macOS используйте `./gradlew`. Без локальной папки `signing/` команда
-`assembleRelease` создаёт **неподписанный** APK, который подходит только для локальной
-проверки. Официальные подписанные сборки публикуются в GitHub Releases.
+Для форматирования и проверки стиля:
+
+```powershell
+dart format lib test
+```
+
+Без локальной папки `signing/` команда `flutter build apk --release` создаёт APK с debug-подписью,
+который подходит только для локальной проверки. Официальные подписанные сборки публикуются в
+GitHub Releases.
 
 ## Pull request
 
-- Опишите, что изменено и почему; укажите затронутые версии Android.
+- Опишите, что изменено и почему; укажите затронутые платформы (Android / веб).
 - Приложите шаги проверки и, если возможно, скриншоты для изменений интерфейса.
-- Не коммитьте `app/build/`, `.gradle/`, `.kotlin/`, `migration/`, `local.properties` и секреты.
-- Поддерживайте обе локали: новые строки интерфейса добавляйте и в `values/strings.xml`
-  (английский), и в `values-ru/strings.xml` (русский).
-- Изменения формата резервной копии должны сохранять обратную совместимость или увеличивать
-  `BackupCodec.VERSION` и сопровождаться тестами.
+- Не коммитьте `build/`, `.dart_tool/`, `.flutter-plugins-dependencies`, `signing/`, `migration/`,
+  `local.properties` и секреты.
+- Поддерживайте обе локали: новые строки интерфейса добавляйте и в английскую, и в русскую
+  таблицу `lib/l10n.dart`. Тест `l10n_test.dart` проверяет совпадение наборов ключей.
+- Формат состояния и резервной копии должен сохранять обратную совместимость. При изменении
+  `backupVersion` обновляйте `lib/backup_codec.dart`, тесты и Android-код в
+  `NativeStateStore.kt` (он читает и пишет то же состояние для ответов из уведомлений).
+- После изменения полей `lib/models.dart` проверьте соответствующие ключи JSON в
+  `NativeState.kt`: Android-мост и Flutter должны понимать один и тот же формат.

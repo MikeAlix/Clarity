@@ -10,6 +10,18 @@ app/build/
 captures/
 .cxx/
 
+# Flutter / Dart local tooling and generated files
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+coverage/
+**/doc/api/
+*.iml
+*.ipr
+*.iws
+
 # IDE
 .idea/
 *.iml
